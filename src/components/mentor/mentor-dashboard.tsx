@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NavBar, NavBarInner, NavBrand, NavLinks, NavLink, NavSpacer } from "@/components/ui/navigation";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { MentorRole, MentorTeamDetail, MentorTeamListItem } from "@/lib/mentor/data";
+import { MentorScoreForm, type ScoreItem } from "@/components/mentor/score-form";
 
 function roleLabel(role: MentorRole) {
   switch (role) {
@@ -126,7 +127,7 @@ export function MentorTeamTable({ role, items }: { role: MentorRole; items: Ment
   );
 }
 
-export function MentorTeamDetailView({ role, item }: { role: MentorRole; item: MentorTeamDetail }) {
+export function MentorTeamDetailView({ role, item, scores }: { role: MentorRole; item: MentorTeamDetail; scores: ScoreItem[] }) {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <NavBar>
@@ -156,6 +157,12 @@ export function MentorTeamDetailView({ role, item }: { role: MentorRole; item: M
         {role === "business" ? <BusinessDetail item={item} /> : null}
         {role === "marketing" ? <MarketingDetail item={item} /> : null}
         {role === "technical" ? <TechnicalDetail item={item} /> : null}
+
+        <MentorScoreForm
+          teamId={item.id}
+          criteria={role === "business" ? ["business", "validation"] : role === "marketing" ? ["marketing"] : ["technical"]}
+          initialScores={scores}
+        />
       </main>
     </div>
   );

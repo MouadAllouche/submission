@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getServerSession } from "@/lib/auth/server-session";
 import { getMentorTeamDetail } from "@/lib/mentor/data";
+import { getOwnScoresForRole } from "@/lib/scoring";
 import { MentorTeamDetailView } from "@/components/mentor/mentor-dashboard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/feedback";
@@ -27,7 +28,8 @@ async function PageContent({ params }: { params: Promise<{ teamId: string }> }) 
   const { teamId } = await params;
   const item = await getMentorTeamDetail("business", teamId);
   if (!item) notFound();
-  return <MentorTeamDetailView role="business" item={item} />;
+  const scores = await getOwnScoresForRole(teamId, "business");
+  return <MentorTeamDetailView role="business" item={item} scores={scores} />;
 }
 
 export default function BusinessTeamDetailPage({ params }: { params: Promise<{ teamId: string }> }) {

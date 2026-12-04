@@ -4,10 +4,58 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 9 (Mentor Portals) implemented and tested locally. Scoring/evaluation forms, public rankings, and complete admin dashboard not started.
-- **Blocker:** Owner review of the Milestone 9 acceptance report.
-- **Next action:** Owner reviews Milestone 9 results, then approves Milestone 10 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 10 (Evaluation & Scoring) implemented and tested locally. Public rankings/leaderboard and complete admin dashboard not started.
+- **Blocker:** Owner review of the Milestone 10 acceptance report.
+- **Next action:** Owner reviews Milestone 10 results, then approves Milestone 11 (per `IMPLEMENTATION_PLAN.md`).
 
+
+
+## Milestone 10 — Evaluation & Scoring (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Role-specific scoring in existing mentor portals + admin score breakdown/correction in existing admin team-management area. No public leaderboard/rankings, no complete admin dashboard.
+
+### Scoring model (enforced)
+- Business: 0-50 (business mentor)
+- Problem validation: 0-5 (business mentor, based on Problem-Validation Evidence PDF; upload alone awards no points)
+- Marketing: 0-20 (marketing mentor)
+- Technical: 0-25 (technical mentor)
+- Total max 100 (by per-criterion maxima). Server-side validation; DB CHECK constraints also enforce ranges/role-criterion mapping.
+
+### Files created / changed
+- `src/lib/scoring.ts` — score constants/validation, role-criterion ownership, total calculation, upsert with audit history, team breakdown/own-score queries.
+- `src/app/api/scores/route.ts` — POST score save (staff-only, CSRF same-origin, server-side role/points validation, admin override allowed/audited).
+- `src/components/mentor/score-form.tsx` — client evaluation form (own criteria only, optional short feedback, save/refresh).
+- `src/components/mentor/mentor-dashboard.tsx` — shows evaluation form + own submitted scores on mentor team detail.
+- `src/app/mentor/business/[teamId]/page.tsx`, `src/app/mentor/marketing/[teamId]/page.tsx`, `src/app/mentor/technical/[teamId]/page.tsx` — load/pass own role scores.
+- `src/app/api/admin/teams/[teamId]/route.ts` — includes score breakdown for admin view.
+- `src/components/admin/admin-teams-manager.tsx` — shows score breakdown/total and admin correction controls (audited via /api/scores).
+- `src/lib/scoring.test.ts` — Vitest scoring tests.
+- `PROGRESS.md` — this entry.
+
+### Behavior / rules
+- Mentors can save/update only assigned criteria; cross-role writes denied server-side (403).
+- Score updates overwrite current row (unique team+criterion) and record previous value in audit_log meta (`score.create`/`score.update` or `score.override*` for admin), preserving history.
+- Evaluator identity/role and timestamps stored on score row (`evaluator_id`, `evaluator_role`, `created_at`, `updated_at`).
+- Admin can view full breakdown and perform authorized corrections through same audited endpoint.
+- No public leaderboard/ranking page.
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS |
+| `npm test` | PASS — 11 files / 123 tests passed (includes scoring tests; existing suites remain passing) |
+| `npm run build` | PASS |
+| `npx playwright test --reporter=line` | PASS — 9/9 existing smoke checks |
+
+### Known limitations
+- No public leaderboard/rankings (Milestone 11+). No complete admin dashboard.
+- Score history is preserved in audit_log metadata (not a separate score_history table); current score row holds latest evaluator/timestamp.
+- No E2E browser test for mentor/admin score submission flow (service/API covered by Vitest; existing Playwright smoke still passes).
+- Real GitHub production integration still not tested.
 
 ## Milestone 9 — Mentor Portals (2026-12-04)
 

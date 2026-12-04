@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAdminSession } from "@/lib/auth/guards";
 import { parseGithubRepoUrl } from "@/lib/github/repo";
+import { getTeamScoreBreakdown } from "@/lib/scoring";
 
 export async function GET(
   request: NextRequest,
@@ -59,10 +60,12 @@ export async function GET(
   const githubUrl = team.submission?.githubUrl ?? null;
   const repo = githubUrl ? parseGithubRepoUrl(githubUrl) : null;
   const appSlug = process.env.GITHUB_APP_SLUG?.trim() || null;
+  const scoreBreakdown = await getTeamScoreBreakdown(team.id);
 
   return NextResponse.json({
     team: {
       ...team,
+      scoreBreakdown,
       github: {
         githubUrl,
         repo,

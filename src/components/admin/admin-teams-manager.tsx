@@ -16,8 +16,10 @@ import { useToast } from "@/components/ui/toast";
 type TeamRow = { id: string; name: string; participantCount: number; createdAt: string; updatedAt: string };
 type Participant = { id: string; registrationId: string; firstName: string; familyName: string; checkinStatusRaw: string | null; checkinAtRaw: string | null; checkinMethodRaw: string | null };
 type GithubCheck = { id: string; status: string; initialSha: string | null; finalSha: string | null; pushedAtSeen: string | null; details: Record<string, unknown> | null; checkedAt: string };
+type ScoreRow = { criterion: "business"|"validation"|"marketing"|"technical"; points: number; comment: string | null; evaluatorId: string; evaluatorRole: string; updatedAt: string };
 type TeamDetail = {
   id: string; name: string; createdAt: string; updatedAt: string; participants: Participant[];
+  scoreBreakdown?: { scores: Record<ScoreRow["criterion"], ScoreRow | null>; total: number; maxTotal: number } | null;
   submission?: { githubUrl: string | null; designUrl: string | null; updatedAt: string } | null;
   github?: { githubUrl: string | null; repo: { owner: string; repo: string; canonicalUrl: string } | null; installationUrl: string | null; latest: GithubCheck | null; history: GithubCheck[] } | null;
 };
@@ -62,6 +64,8 @@ export function AdminTeamsManager() {
   const [resetCodeResult, setResetCodeResult] = useState<{ teamName: string; code: string } | null>(null);
   const [githubBusy, setGithubBusy] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
+  const [scoreBusy, setScoreBusy] = useState<string | null>(null);
+  const [scoreDraft, setScoreDraft] = useState<Record<string, { points: string; comment: string }>>({});
 
   async function loadTeams(q = query) {
     const data = await api<{ teams: TeamRow[] }>(`/api/admin/teams?q=${encodeURIComponent(q)}`);
@@ -115,6 +119,15 @@ export function AdminTeamsManager() {
     try {
       const data = await api<{ team: TeamDetail }>(`/api/admin/teams/${teamId}`);
       setSelected(data.team);
+      const sb = data.team.scoreBreakdown?.scores;
+      if (sb) {
+        setScoreDraft({
+          business: { points: sb.business ? String(sb.business.points) : "", comment: sb.business?.comment ?? "" },
+          validation: { points: sb.validation ? String(sb.validation.points) : "", comment: sb.validation?.comment ?? "" },
+          marketing: { points: sb.marketing ? String(sb.marketing.points) : "", comment: sb.marketing?.comment ?? "" },
+          technical: { points: sb.technical ? String(sb.technical.points) : "", comment: sb.technical?.comment ?? "" },
+        });
+      }
     } catch (e) {
       notify({ title: "Could not load team", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
     } finally {
@@ -169,6 +182,29 @@ export function AdminTeamsManager() {
       notify({ title: "Review failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
     } finally {
       setGithubBusy(false);
+    }
+  }
+
+  async function saveScore(teamId: string, criterion: "business"|"validation"|"marketing"|"technical", max: number) {
+    const draft = scoreDraft[criterion] ?? { points: "", comment: "" };
+    const points = Number(draft.points);
+    if (!Number.isInteger(points) || points < 0 || points > max) {
+      notify({ title: "Invalid score", description: `Enter an integer between 0 and ${max}.`, variant: "error" });
+      return;
+    }
+    setScoreBusy(criterion);
+    try {
+      await api<{ ok: true }>("/api/scores", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ teamId, criterion, points, comment: draft.comment || undefined }),
+      });
+      notify({ title: "Score saved", description: `${criterion} set to ${points} (admin override/audit).`, variant: "success" });
+      await openTeam(teamId);
+    } catch (e) {
+      notify({ title: "Score save failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setScoreBusy(null);
     }
   }
 
@@ -480,6 +516,54 @@ export function AdminTeamsManager() {
                         <Button size="sm" variant="destructive" disabled={githubBusy} onClick={() => void reviewGithub(selected.id, "post_deadline_changes")}>Mark reviewed: post-deadline</Button>
                       </div>
                     </div>
+                  </div>
+
+                  <div className="space-y-3 rounded-lg border border-border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground">Evaluation results / score breakdown</p>
+                      <Badge variant="outline">Total: {selected.scoreBreakdown?.total ?? 0} / 100</Badge>
+                    </div>
+                    <div className="overflow-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Criterion</TableHead>
+                            <TableHead>Max</TableHead>
+                            <TableHead>Points</TableHead>
+                            <TableHead>Evaluator role</TableHead>
+                            <TableHead>Updated</TableHead>
+                            <TableHead>Admin correction</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {([
+                            ["business", "Business", 50],
+                            ["validation", "Problem validation (evidence)", 5],
+                            ["marketing", "Marketing", 20],
+                            ["technical", "Technical", 25],
+                          ] as const).map(([key, label, max]) => {
+                            const row = selected.scoreBreakdown?.scores?.[key] ?? null;
+                            const draft = scoreDraft[key] ?? { points: "", comment: "" };
+                            return (
+                              <TableRow key={key}>
+                                <TableCell className="font-medium">{label}</TableCell>
+                                <TableCell>{max}</TableCell>
+                                <TableCell>{row ? row.points : "—"}</TableCell>
+                                <TableCell className="text-muted-foreground">{row?.evaluatorRole ?? "—"}</TableCell>
+                                <TableCell className="text-muted-foreground">{row ? new Date(row.updatedAt).toLocaleString() : "—"}</TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Input className="w-20" type="number" min={0} max={max} value={draft.points} onChange={(e) => setScoreDraft((p) => ({ ...p, [key]: { ...(p[key] ?? { points: "", comment: "" }), points: e.target.value } }))} aria-label={`${label} points`} />
+                                    <Button size="sm" variant="outline" disabled={scoreBusy === key} onClick={() => void saveScore(selected.id, key, max)}>{scoreBusy === key ? "Saving…" : "Save"}</Button>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    <p className="text-xs text-muted-foreground">Admin corrections are audited. Mentors can only edit their assigned criteria via mentor portal.</p>
                   </div>
 
                   <div className="max-h-[24rem] overflow-auto rounded-lg border border-border">
