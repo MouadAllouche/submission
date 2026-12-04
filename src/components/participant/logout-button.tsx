@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
-export function LogoutButton() {
+export function LogoutButton({ redirectTo = "/login" }: { redirectTo?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -16,7 +16,7 @@ export function LogoutButton() {
         credentials: "same-origin",
       });
     } finally {
-      router.push("/login");
+      router.push(redirectTo);
       router.refresh();
       setLoading(false);
     }

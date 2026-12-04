@@ -4,9 +4,58 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 8 (GitHub Repository Verification) implemented and tested locally. Mentor dashboards, scoring, public rankings, and later milestones not started.
-- **Blocker:** Owner review of the Milestone 8 acceptance report.
-- **Next action:** Owner reviews Milestone 8 results, then approves Milestone 9 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 9 (Mentor Portals) implemented and tested locally. Scoring/evaluation forms, public rankings, and complete admin dashboard not started.
+- **Blocker:** Owner review of the Milestone 9 acceptance report.
+- **Next action:** Owner reviews Milestone 9 results, then approves Milestone 10 (per `IMPLEMENTATION_PLAN.md`).
+
+
+## Milestone 9 — Mentor Portals (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Read-only mentor portals (business/marketing/technical) using existing staff auth/session system + existing file download/GitHub verification services. No scoring/evaluation forms/feedback/calculation/validation points/rankings. No complete admin dashboard. No participant upload/auth changes.
+
+### Files created / changed
+- `src/app/login/page.tsx` — authenticated staff now redirected to role destination (admin/mentor portal); team redirect preserved.
+- `src/components/mentor/staff-login-form.tsx` — staff login UI using existing `POST /api/auth/staff-login` + `GET /api/me` for role redirect.
+- `src/app/mentor/login/page.tsx` — staff login page; redirects already-authenticated staff/team appropriately.
+- `src/lib/mentor/data.ts` — server-side role-scoped mentor data projections (no participant personal/check-in fields; no cross-role resources).
+- `src/components/mentor/mentor-dashboard.tsx` — shared mentor dashboard/detail UI (search, list, detail, status badges, empty states, logout).
+- `src/app/mentor/business/page.tsx` + `src/app/mentor/business/[teamId]/page.tsx` — business mentor list/detail (server role gate).
+- `src/app/mentor/marketing/page.tsx` + `src/app/mentor/marketing/[teamId]/page.tsx` — marketing mentor list/detail (server role gate).
+- `src/app/mentor/technical/page.tsx` + `src/app/mentor/technical/[teamId]/page.tsx` — technical mentor list/detail (server role gate).
+- `src/components/participant/logout-button.tsx` — optional `redirectTo` prop (default `/login` preserved); mentor pages use `/mentor/login`.
+- `src/app/api/files/[id]/route.ts` — added audit log for denied file-download access (`file.download.denied`, no document content/path).
+- `src/lib/mentor/mentor.test.ts` — Vitest role-matrix/projection tests.
+- `e2e/mentor-portals.spec.ts` — Playwright smoke checks for staff login + unauthenticated mentor route access-required.
+- `PROGRESS.md` — this entry.
+
+### Role-specific resource permissions (enforced server-side)
+- **Business mentor:** team name, business PDF, evidence PDF, relevant submission timestamps/status. No marketing PDF, no design URL, no GitHub URL/verification.
+- **Marketing mentor:** team name, design system/UI/UX URL, marketing PDF, relevant submission timestamps/status. No business/evidence PDFs, no GitHub URL/verification.
+- **Technical mentor:** team name, GitHub URL, repo owner/name, installation status/id (from latest check), verification status, last verification timestamp, default branch, initial/final SHA (informational), activity evidence summary/post-deadline items. No PDFs, no design URL (except not exposed), no secrets/raw webhook payloads.
+- **Admin:** unchanged (existing permissions preserved).
+- **Team:** unchanged; cannot access mentor routes (access-required page shown) and cannot access other teams' files (existing download guard).
+- File downloads remain enforced by `getAuthorizedFileForDownload()` in `src/lib/upload/submission-service.ts` (role matrix + team ownership; generic 404 on unauthorized).
+
+### New endpoints
+- None. Mentor portals use server-rendered pages + existing APIs (`/api/auth/staff-login`, `/api/auth/logout`, `/api/me`, `/api/files/[id]`).
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS |
+| `npm test` | PASS — 10 files / 114 tests passed (includes new mentor role-matrix/projection tests; existing suites remain passing) |
+| `npm run build` | PASS (mentor routes present) |
+| `npx playwright test --reporter=line` | PASS — 9/9 tests (existing 5 + 4 new mentor smoke checks) |
+
+### Known limitations / not fully tested
+- Real GitHub production integration not tested (mocked/synthetic fixtures only in prior milestone). Technical portal displays stored verification evidence/status; no live GitHub claim is made.
+- Browser E2E covers staff-login render and unauthenticated mentor-route access-required only. Full DB-seeded browser flows (real mentor login+redirect per role, dashboard search/detail with seeded data, authorized PDF download click, logout session invalidation in browser, dark/light visual check) were **not automated**.
+- Mentor pages show access-required cards for unauthenticated/wrong-role users (generic, no resource leak) rather than redirecting to login.
+- No scoring/evaluation forms/feedback/calculation/ranking/admin dashboard (out of scope).
 
 ## Milestone 8 — GitHub Repository Verification (2026-12-04)
 

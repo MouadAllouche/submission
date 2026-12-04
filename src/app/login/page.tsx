@@ -4,10 +4,23 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/participant/login-form";
 import { LoadingState } from "@/components/ui/feedback";
 
+function staffDestination(role: string | null | undefined): string {
+  switch (role) {
+    case "admin": return "/admin/teams";
+    case "business": return "/mentor/business";
+    case "marketing": return "/mentor/marketing";
+    case "technical": return "/mentor/technical";
+    default: return "/login";
+  }
+}
+
 async function LoginGate() {
   const session = await getServerSession();
   if (session?.subjectType === "team") {
     redirect("/team");
+  }
+  if (session?.subjectType === "staff") {
+    redirect(staffDestination(session.role));
   }
   return <LoginForm />;
 }
