@@ -4,9 +4,9 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 1 (Foundation & dependencies) implemented and locally verified; awaiting owner review.
-- **Blocker:** Owner review of the Milestone 1 acceptance report. Milestone 2 must not start until approved.
-- **Next action:** Owner reviews Milestone 1 results, then approves Milestone 2 (Database & migrations).
+- **Phase:** Milestone 2 (Database schema & migrations) implemented, tested against a real PostgreSQL instance, and committed locally.
+- **Blocker:** Owner review of the Milestone 2 acceptance report. Authentication and all later milestones are not started.
+- **Next action:** Owner reviews Milestone 2 results, then approves Milestone 3 (Auth & permissions).
 
 ## Milestone 1 — Foundation & dependencies (2026-12-04)
 
@@ -68,6 +68,58 @@ Status: implemented, tested locally, committed (`d4f6736`). Not yet pushed (no r
 - Real infra (Tunnel, GitHub App, OpenScaler VM, 20 MiB upload) remains unverified.
 - Repo is committed locally only; no git remote/push.
 
+## Milestone 2 — Database schema & migrations (2026-12-04)
+
+Status: implemented, tested against real PostgreSQL, committed locally. No auth, API routes, dashboards, CSV import or submission logic added.
+
+### Files created / changed
+- `prisma/schema.prisma` — complete schema: 14 models, 7 enums, FKs, uniques and indexes.
+- `prisma/migrations/20261204163608_init/migration.sql` — initial migration plus hand-written CHECK constraints, HMAC digest format check and the partial unique index.
+- `prisma/migrations/migration_lock.toml` — Prisma Migrate lockfile.
+- `prisma.config.ts` — explicit `migrations.path`.
+- `src/lib/schema.test.ts` — 20 real-PostgreSQL integration tests.
+- `src/test/test-db.ts` / `src/test/global-setup.ts` — dedicated `kodikos_test` database creation and `prisma migrate deploy` before Vitest.
+- `vitest.config.ts` — routes tests to `kodikos_test`, never the development database.
+- `package.json` / `package-lock.json` — added `pg` + `@types/pg` as dev dependencies for test setup.
+
+### Schema summary
+- Teams: unique `code_digest` (lowercase hex HMAC-SHA-256, CHECK format), no plaintext code column; `name_key` indexed for duplicate detection.
+- Participants: `registration_id` unique; raw check-in columns `checkin_status_raw`, `checkin_at_raw`, `checkin_method_raw` only (D-18/D-34).
+- Staff: email unique, Argon2id `password_hash`, role enum (admin/business/marketing/technical), `(id, role)` unique.
+- Sessions: subject enum (team/staff), token hash unique, CHECK exactly one subject, expiry index.
+- Submission period and ranking publication: singleton rows (`id = 1`), disabled by default, Africa/Algiers, window/publication CHECKs.
+- Submissions: one row per team (`team_id` unique) holding the two URLs.
+- Deliverable files: three kinds (marketing/business/evidence), `size_bytes` BIGINT, SHA-256, active/replaced status; CHECK size 1..20,971,520; partial unique index one active row per `(team_id, kind)`; version-history index.
+- Scores: unique `(team_id, criterion)`; per-criterion CHECK maxima 50/5/20/25; composite FK `(evaluator_id, evaluator_role) -> staff_users(id, role)` plus CHECK so mentors score only their criteria (admin override allowed).
+- GitHub: `github_checks` status history; `github_deliveries.delivery_id` is the PK for webhook idempotency.
+- Audit: `import_runs` (admin FK, file SHA-256, counts JSON) and `audit_log` (polymorphic actor, JSON meta, no secrets).
+- `rules_versions` intentionally **omitted**: P-07 is still PROPOSED (DATABASE.md marks it not final).
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npx prisma format` | formatted schema |
+| `npx prisma validate` | PASS — schema valid |
+| `npx prisma migrate dev --name init --create-only` | migration created |
+| `npx prisma migrate dev` | applied `20261204163608_init` to `kodikos_dev` |
+| `npx prisma migrate status` | `Database schema is up to date!` |
+| `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | empty migration (no drift) |
+| `npx prisma generate` | PASS — Prisma Client 7.10.1 |
+| `npm run typecheck` (`tsc --noEmit`) | PASS |
+| `npm run lint` | PASS |
+| `npm test` (`vitest run`) | 3 files / 22 tests passed (20 new schema tests + Milestone 1 tests) |
+| `npm run build` | PASS — `/` static, `/api/health` dynamic |
+
+### Database tests (real PostgreSQL)
+- Dedicated `kodikos_test` database is created automatically and receives `prisma migrate deploy`; tests never touch `kodikos_dev`.
+- Verified: duplicate HMAC digests rejected; plaintext-looking digest rejected; participant FK; one submission per team; one active file per `(team, kind)` with replaced-row history; independent kinds; exact 20,971,520 B accepted and 20,971,521 B rejected; zero-byte rejected; mentor/criterion role enforcement; composite-FK role pinning; per-criterion maxima and total 100; one score per `(team, criterion)`; session subject consistency; disabled singleton submission period; ranking publication requires a timestamp; import/audit rows; GitHub delivery deduplication; GitHub check status.
+
+### Outstanding issues / deferred
+- `kodikos_test` is disposable by design (`beforeEach` truncates it). No real participant data is used.
+- Schema/constraints are in place; no application code reads or writes the new models yet (later milestones).
+- CSV import, auth, uploads, GitHub API calls and scoring remain unimplemented.
+- Real-infrastructure verification (Tunnel, GitHub App, OpenScaler, 20 MiB upload) still pending later milestones.
+
 ## Preparation status
 | Slice | Scope | Status |
 |---|---|---|
@@ -99,8 +151,8 @@ Status: implemented, tested locally, committed (`d4f6736`). Not yet pushed (no r
 ## Application milestones
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Foundation & dependencies | DONE LOCALLY — AWAITING REVIEW |
-| 2 | Database & migrations | NOT STARTED |
+| 1 | Foundation & dependencies | DONE — ACCEPTED |
+| 2 | Database & migrations | DONE LOCALLY — AWAITING REVIEW |
 | 3 | Auth & permissions | NOT STARTED |
 | 4 | Design system | NOT STARTED |
 | 5 | CSV import & team management | NOT STARTED |

@@ -1,3 +1,8 @@
+// Kodikos Submission Platform — database schema (Milestone 2)
+// Logical design: agent-instructions/DATABASE.md. Prisma 7.10.1 + PostgreSQL.
+// Conventions: uuid primary keys, snake_case columns via @map, timestamptz (UTC).
+// Security: team codes are stored only as an HMAC-SHA-256 digest (never plaintext).
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -5,4 +10,325 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  admin
+  business
+  marketing
+  technical
+
+  @@map("role")
+}
+
+enum SessionSubject {
+  team
+  staff
+
+  @@map("session_subject")
+}
+
+enum DeliverableKind {
+  marketing
+  business
+  evidence
+
+  @@map("deliverable_kind")
+}
+
+enum FileStatus {
+  active
+  replaced
+
+  @@map("file_status")
+}
+
+enum ScoreCriterion {
+  business
+  validation
+  marketing
+  technical
+
+  @@map("score_criterion")
+}
+
+enum GithubCheckStatus {
+  pending
+  verified
+  post_deadline_changes
+  inconclusive
+  failed
+
+  @@map("github_check_status")
+}
+
+enum AuditActorType {
+  team
+  staff
+  system
+
+  @@map("audit_actor_type")
+}
+
+// ---------------------------------------------------------------------------
+// Teams and participants
+// ---------------------------------------------------------------------------
+
+model Team {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  // Lowercase form used only for duplicate-name detection.
+  nameKey    String   @map("name_key")
+  // HMAC-SHA-256(normalised code, TEAM_CODE_HMAC_KEY) as lowercase hex.
+  // D-17/D-25/D-38: never store or expose the plaintext team code.
+  codeDigest String   @unique @map("code_digest") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  participants     Participant[]
+  sessions         Session[]
+  submission       Submission?
+  deliverableFiles DeliverableFile[]
+  scores           Score[]
+  githubChecks     GithubCheck[]
+  githubDeliveries GithubDelivery[]
+
+  @@index([nameKey])
+  @@map("teams")
+}
+
+model Participant {
+  id               String   @id @default(uuid()) @db.Uuid
+  teamId           String   @map("team_id") @db.Uuid
+  registrationId   String   @unique @map("registration_id")
+  firstName        String   @map("first_name")
+  familyName       String   @map("family_name")
+  // D-34: check-in columns are informational only. Raw imported text, no
+  // parsed date, and never read by authorisation, eligibility or scoring.
+  checkinStatusRaw String?  @map("checkin_status_raw")
+  checkinAtRaw     String?  @map("checkin_at_raw")
+  checkinMethodRaw String?  @map("checkin_method_raw")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([teamId])
+  @@map("participants")
+}
+
+// ---------------------------------------------------------------------------
+// Staff and sessions
+// ---------------------------------------------------------------------------
+
+model StaffUser {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  // Argon2id password hash for staff only (D-04/D-25).
+  passwordHash String   @map("password_hash")
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions            Session[]
+  scores              Score[]              @relation("ScoreEvaluator")
+  importRuns          ImportRun[]
+  periodUpdates       SubmissionPeriod[]   @relation("PeriodUpdatedBy")
+  rankingPublications RankingPublication[] @relation("PublicationBy")
+
+  // Composite key used by scores to pin a mentor's role to the criterion.
+  @@unique([id, role])
+  @@map("staff_users")
+}
+
+model Session {
+  id          String         @id @default(uuid()) @db.Uuid
+  // Only the SHA-256 hash of the opaque session token is stored.
+  tokenHash   String         @unique @map("token_hash")
+  subjectType SessionSubject @map("subject_type")
+  teamId      String?        @map("team_id") @db.Uuid
+  staffId     String?        @map("staff_id") @db.Uuid
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  team  Team?      @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  staff StaffUser? @relation(fields: [staffId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([expiresAt])
+  @@index([teamId])
+  @@index([staffId])
+  @@map("sessions")
+}
+
+// ---------------------------------------------------------------------------
+// Submission period, links and PDF files
+// ---------------------------------------------------------------------------
+
+// Singleton row (id = 1). Null dates + activated = false means submissions
+// are disabled (D-31). Dates are stored UTC and displayed Africa/Algiers.
+model SubmissionPeriod {
+  id        Int       @id @default(1)
+  opensAt   DateTime? @map("opens_at") @db.Timestamptz(6)
+  closesAt  DateTime? @map("closes_at") @db.Timestamptz(6)
+  activated Boolean   @default(false)
+  timezone  String    @default("Africa/Algiers")
+  updatedBy String?   @map("updated_by") @db.Uuid
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedByUser StaffUser? @relation("PeriodUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@map("submission_period")
+}
+
+// The two link deliverables. One row per team.
+model Submission {
+  id        String   @id @default(uuid()) @db.Uuid
+  teamId    String   @unique @map("team_id") @db.Uuid
+  githubUrl String?  @map("github_url")
+  designUrl String?  @map("design_url")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("submissions")
+}
+
+// The three PDF deliverables. Version history: replacing a file inserts a new
+// active row and marks the previous row replaced in one transaction.
+// A partial unique index (see migration SQL) allows at most one active row per
+// (team_id, kind); the 20,971,520-byte limit is enforced by a CHECK constraint.
+model DeliverableFile {
+  id               String          @id @default(uuid()) @db.Uuid
+  teamId           String          @map("team_id") @db.Uuid
+  kind             DeliverableKind
+  originalFilename String          @map("original_filename")
+  storageKey       String          @unique @map("storage_key")
+  sizeBytes        BigInt          @map("size_bytes")
+  sha256           String
+  mime             String          @default("application/pdf")
+  status           FileStatus      @default(active)
+  uploadedAt       DateTime        @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([teamId, kind, status])
+  @@index([teamId, kind, uploadedAt(sort: Desc)])
+  @@map("deliverable_files")
+}
+
+// ---------------------------------------------------------------------------
+// Scoring and ranking publication
+// ---------------------------------------------------------------------------
+
+// One row per (team, criterion). Maxima: business 50, validation 5,
+// marketing 20, technical 25 — total at most 100 by construction. The CHECK
+// constraints in the migration enforce both the maxima and the mentor role.
+model Score {
+  id            String         @id @default(uuid()) @db.Uuid
+  teamId        String         @map("team_id") @db.Uuid
+  criterion     ScoreCriterion
+  points        Int
+  evaluatorId   String         @map("evaluator_id") @db.Uuid
+  // Denormalised copy of StaffUser.role so the composite FK can enforce that
+  // a mentor only scores their own criteria (business+validation, marketing,
+  // technical). Admin overrides are out of scope for this milestone.
+  evaluatorRole Role           @map("evaluator_role")
+  comment       String?
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  evaluator StaffUser @relation("ScoreEvaluator", fields: [evaluatorId, evaluatorRole], references: [id, role], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([teamId, criterion])
+  @@index([evaluatorId])
+  @@map("scores")
+}
+
+// Singleton row (id = 1). Rankings stay hidden until an admin publishes (D-10).
+model RankingPublication {
+  id          Int       @id @default(1)
+  published   Boolean   @default(false)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+  publishedBy String?   @map("published_by") @db.Uuid
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  publishedByUser StaffUser? @relation("PublicationBy", fields: [publishedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@map("ranking_publication")
+}
+
+// ---------------------------------------------------------------------------
+// GitHub verification and webhook delivery deduplication
+// ---------------------------------------------------------------------------
+
+model GithubCheck {
+  id           String            @id @default(uuid()) @db.Uuid
+  teamId       String            @map("team_id") @db.Uuid
+  status       GithubCheckStatus @default(pending)
+  // The initial SHA snapshot is informational only (D-27).
+  initialSha   String?           @map("initial_sha")
+  finalSha     String?           @map("final_sha")
+  pushedAtSeen DateTime?         @map("pushed_at_seen") @db.Timestamptz(6)
+  details      Json?
+  checkedAt    DateTime          @default(now()) @map("checked_at") @db.Timestamptz(6)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([teamId, checkedAt])
+  @@map("github_checks")
+}
+
+// Primary key is the X-GitHub-Delivery header, so replayed webhooks are
+// rejected by the database (idempotency, D-26).
+model GithubDelivery {
+  deliveryId  String    @id @map("delivery_id")
+  teamId      String?   @map("team_id") @db.Uuid
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([teamId])
+  @@map("github_deliveries")
+}
+
+// ---------------------------------------------------------------------------
+// CSV import audit and administrator audit history
+// ---------------------------------------------------------------------------
+
+model ImportRun {
+  id         String   @id @default(uuid()) @db.Uuid
+  adminId    String   @map("admin_id") @db.Uuid
+  fileSha256 String   @map("file_sha256")
+  counts     Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  admin StaffUser @relation(fields: [adminId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([adminId])
+  @@map("import_runs")
+}
+
+// Actor is polymorphic (team, staff or system), so actor_id has no FK.
+// meta must never contain team codes, passwords, tokens or other secrets.
+model AuditLog {
+  id        String         @id @default(uuid()) @db.Uuid
+  actorType AuditActorType @map("actor_type")
+  actorId   String?        @map("actor_id")
+  action    String
+  target    String?
+  meta      Json?
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([actorType, actorId])
+  @@map("audit_log")
 }
