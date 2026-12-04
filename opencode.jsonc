@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // OpenCode V2 configuration. The root AGENTS.md is discovered automatically;
+  // detailed specs are read on demand and are deliberately NOT listed in
+  // `instructions` (D-22), so they are not loaded every session.
+
+  "permissions": [
+    // Anything not listed keeps the default "ask"; be explicit about shell.
+    { "action": "shell", "resource": "*", "effect": "ask" },
+
+    // Safe read-only Git inspection is routine.
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch *", "effect": "allow" },
+
+    // Never let an agent push or escalate privileges unattended (D-24).
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "shell", "resource": "sudo *", "effect": "deny" },
+
+    // Reading or changing anything outside the project requires a decision.
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+
+    // Secrets: never read/write real env files without a prompt; examples are fine.
+    { "action": "read", "resource": "*.env", "effect": "ask" },
+    { "action": "read", "resource": "*.env.*", "effect": "ask" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "edit", "resource": "*.env", "effect": "ask" },
+
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "question", "resource": "*", "effect": "allow" }
+  ],
+
+  // Keep tool output bounded to protect context; override per need.
+  "tool_output": {
+    "max_lines": 2000,
+    "max_bytes": 51200
+  }
+}
