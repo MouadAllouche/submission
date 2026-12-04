@@ -4,9 +4,47 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 5 (CSV Import & Team Management) implemented and tested locally. Participant submission portal / later milestones not started.
-- **Blocker:** Owner review of the Milestone 5 acceptance report.
-- **Next action:** Owner reviews Milestone 5 results, then approves Milestone 6 (Participant submission portal) per `IMPLEMENTATION_PLAN.md`.
+- **Phase:** Milestone 6 (Participant Portal) implemented and tested locally. Submission upload/URL saving/versioning, GitHub verification, mentor dashboards, scoring, public rankings, and new admin dashboard features not started.
+- **Blocker:** Owner review of the Milestone 6 acceptance report.
+- **Next action:** Owner reviews Milestone 6 results, then approves Milestone 7 (per `IMPLEMENTATION_PLAN.md`).
+
+## Milestone 6 — Participant Portal (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Participant portal + guidelines only: public landing/access page, public submission-guidelines page, team-code login page, protected authenticated team portal. No actual PDF uploads, no saving GitHub/design URLs, no submission replacement/versioning, no GitHub App verification, no mentor dashboards, no scoring, no public rankings, no new admin dashboard functionality, no new auth mechanisms.
+
+### Files created / changed
+- `src/app/page.tsx` — replaced home with public landing/access page (keeps h1 `Kodikos Submission Platform`); links to guidelines and team login.
+- `src/app/guidelines/page.tsx` — public (no auth) submission-guidelines page sourced from `SUBMISSION_RULES.md` rules (5 deliverables, 20 MiB per PDF, evidence-PDF video-URL rule, period/deadline/GitHub rule, restrictions).
+- `src/app/login/page.tsx` — team login route (server session gate via existing session helper; redirects already-authenticated team session to `/team`).
+- `src/components/participant/login-form.tsx` — client login form using existing `POST /api/auth/team-login`; show/hide code, validation, loading/failure states, redirect to `/team`.
+- `src/app/team/page.tsx` — protected team portal (server-side). Checks session; unauthenticated users see sign-in required card (no team data); staff sessions are denied (team-only). Loads own team name by session `teamId` and reads submission period from DB.
+- `src/components/participant/logout-button.tsx` — logout button calling existing `POST /api/auth/logout`, then redirects to `/login`.
+- `src/lib/submission-period.ts` — submission-period DB read + server-side state computation (Not configured / Configured but not activated / Upcoming / Open / Closed), Africa/Algiers formatting.
+- `src/lib/submission-period.test.ts` — focused tests for period state computation/formatting.
+
+### Reuse / constraints respected
+- Reused existing auth/session/`/api/me`/logout/team-login endpoints and session cookie behavior; no auth implementation changes.
+- Reused existing Prisma DB models (`team`, `submissionPeriod`) and Kodikos design system components.
+- Team identity from server session only; no client-supplied team IDs. No other teams' data queried/displayed.
+- No persistent rules-version acknowledgement added (P-07 remains proposed only).
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS (after removing one unused variable in `submission-period.ts`) |
+| `npm test` | PASS — 7 files / 76 tests passed (includes existing Milestone 1-5 tests + new period-state tests) |
+| `npm run build` | PASS — `/` and `/guidelines` static; `/login` and `/team` Partial Prerender; APIs dynamic |
+| `npx playwright test --reporter=line` | PASS — 2/2 (home heading renders; `/api/health` returns 200 `{"status":"ok","database":"up"}`) |
+
+### Outstanding issues / deferred
+- No actual deliverable submission actions (upload/URL save) implemented; portal shows “Not yet submitted” and no active submission controls (by design for Milestone 6).
+- No E2E login/portal test added (Playwright suite remains existing smoke tests); access rules are enforced in server-side page code and existing auth tests remain passing.
+- Submission period admin configuration UI/activation workflow remains out of scope.
+- Mentor dashboards, scoring, ranking publication, GitHub verification remain out of scope.
 
 ## Milestone 5 — CSV Import & Team Management (2026-12-04)
 
