@@ -4,11 +4,54 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 10 (Evaluation & Scoring) implemented and tested locally. Public rankings/leaderboard and complete admin dashboard not started.
-- **Blocker:** Owner review of the Milestone 10 acceptance report.
-- **Next action:** Owner reviews Milestone 10 results, then approves Milestone 11 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 11 (Minimal Admin Dashboard) implemented and tested locally. Public rankings/leaderboard (Milestone 12) not started.
+- **Blocker:** Owner review of the Milestone 11 acceptance report.
+- **Next action:** Owner reviews Milestone 11 results, then approves Milestone 12 (per `IMPLEMENTATION_PLAN.md`).
 
 
+
+
+## Milestone 11 — Minimal Admin Dashboard (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Minimal admin dashboard/overview + submission period management + mentor/staff account management. Reused existing admin team-management interface (`/admin/teams`), existing GitHub review/re-verify actions, existing scoring/admin correction mechanism, existing auth/authZ/session/DB models. No public leaderboard/rankings, no deployment/Docker changes, no new configurable scoring system.
+
+### Files created / changed
+- `src/app/admin/page.tsx` — admin-only server-gated dashboard page (staff admin session required).
+- `src/components/admin/admin-dashboard.tsx` — client dashboard UI (overview cards, period form, GitHub summary, mentor/staff management, evaluation overview table with links to team management).
+- `src/app/api/admin/overview/route.ts` — admin-only overview stats API (teams/submissions/period/github/evaluation/team score rows).
+- `src/app/api/admin/submission-period/route.ts` — admin-only period GET/POST (configure opens/closes, activate/deactivate, server-side validation, audit log).
+- `src/app/api/admin/staff/route.ts` — admin-only staff list/create mentor accounts (business/marketing/technical), generates temporary password shown once, no password hash exposure.
+- `src/app/api/admin/staff/reset-password/route.ts` — admin-only mentor/staff password reset, revokes staff sessions, temporary password shown once, audited.
+- `src/components/admin/admin-teams-manager.tsx` — small reuse enhancement: nav link to overview + supports opening team via `?team=` query param.
+- `src/lib/admin-dashboard.test.ts` — Vitest tests for admin-only access, period management, mentor management, overview stats/evaluation overview.
+- `PROGRESS.md` — this entry.
+
+### Behavior / rules
+- Admin-only access enforced server-side on `/admin` page and all new admin APIs (`requireAdminSession`).
+- Mutating admin routes enforce same-origin CSRF.
+- Submission period updates validate date window and reject activation when not configured; status derived by existing server-side period rules (`getSubmissionPeriodInfo`/state).
+- Mentor management lists staff without password hashes; creates mentor accounts (business/marketing/technical) with generated temporary password returned once; password reset generates temporary password once and revokes existing staff sessions; actions audited.
+- Evaluation overview shows per-team 4 categories + total /100 and progress; detailed inspection/correction remains in existing admin team management (audited score correction path).
+- GitHub verification summary shown in overview; manual review/re-verify reused in existing Team management UI (no duplicate implementation).
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS |
+| `npm test` | PASS — 12 files / 132 tests passed (includes admin dashboard tests; existing suites remain passing) |
+| `npm run build` | PASS (includes `/admin` and new admin API routes) |
+| `npx playwright test --reporter=line` | PASS — 9/9 existing smoke checks |
+
+### Known limitations
+- No public leaderboard/rankings (Milestone 12). No deployment/Docker changes.
+- Admin dashboard E2E browser flow not added (covered by Vitest route/service tests + existing Playwright smoke).
+- Staff account management is minimal (create mentor accounts + reset password); no deactivate/edit role UI, no admin-account creation UI.
+- Overview "submissions" metric is computed from current submission links + active deliverable files (simple completion heuristic).
+- Real GitHub production integration still not tested.
 
 ## Milestone 10 — Evaluation & Scoring (2026-12-04)
 

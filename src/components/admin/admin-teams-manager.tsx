@@ -103,6 +103,11 @@ export function AdminTeamsManager() {
         setLoading(false);
       }
     })();
+    if (typeof window !== "undefined") {
+      const id = new URLSearchParams(window.location.search).get("team");
+      if (id) void openTeam(id);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function onSearch(e: React.FormEvent) {
@@ -264,6 +269,7 @@ export function AdminTeamsManager() {
             <span className="hidden text-sm text-muted-foreground sm:inline">Admin team management</span>
           </NavBrand>
           <NavLinks className="hidden md:flex">
+            <NavLink href="/admin">Overview</NavLink>
             <NavLink href="/admin/teams" active>Teams</NavLink>
           </NavLinks>
           <NavSpacer />

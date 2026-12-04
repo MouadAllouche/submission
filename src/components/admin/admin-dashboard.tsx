@@ -1,0 +1,270 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { KodikosLogo } from "@/components/brand/kodikos-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { LogoutButton } from "@/components/participant/logout-button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NavBar, NavBarInner, NavBrand, NavLinks, NavLink, NavSpacer } from "@/components/ui/navigation";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
+
+type Overview = {
+  totalTeams: number;
+  submissions: { any: number; fullySubmitted: number; notSubmitted: number };
+  period: { state: string; configured: boolean; activated: boolean; opensAt: string | null; closesAt: string | null; timezone: string };
+  github: Record<string, number>;
+  evaluation: { fullyEvaluated: number; partiallyEvaluated: number; notEvaluated: number; averageTotal: number };
+  teams: Array<{ id: string; name: string; business: number | null; validation: number | null; marketing: number | null; technical: number | null; total: number; scoredCount: number }>;
+};
+type Staff = { id: string; email: string; name: string; role: string; active: boolean; createdAt: string; updatedAt: string };
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, credentials: "same-origin" });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error((data as { error?: string }).error || "Request failed.");
+  return data;
+}
+
+function toLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fromLocalInput(v: string): string | null {
+  if (!v.trim()) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function AdminDashboard() {
+  const { notify } = useToast();
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [periodForm, setPeriodForm] = useState({ opensAt: "", closesAt: "", activated: false });
+  const [savingPeriod, setSavingPeriod] = useState(false);
+  const [newStaff, setNewStaff] = useState({ name: "", email: "", role: "business" });
+  const [creatingStaff, setCreatingStaff] = useState(false);
+  const [tempPassword, setTempPassword] = useState<{ label: string; password: string } | null>(null);
+
+  async function load() {
+    try {
+      const [o, s] = await Promise.all([
+        api<{ overview: Overview }>("/api/admin/overview"),
+        api<{ staff: Staff[] }>("/api/admin/staff"),
+      ]);
+      setOverview(o.overview);
+      setStaff(s.staff);
+      setPeriodForm({
+        opensAt: toLocalInput(o.overview.period.opensAt),
+        closesAt: toLocalInput(o.overview.period.closesAt),
+        activated: o.overview.period.activated,
+      });
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load admin dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial async load; setState happens after await
+    void load();
+  }, []);
+
+  async function savePeriod(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingPeriod(true);
+    try {
+      const opensAt = fromLocalInput(periodForm.opensAt);
+      const closesAt = fromLocalInput(periodForm.closesAt);
+      const data = await api<{ ok: true }>("/api/admin/submission-period", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ opensAt, closesAt, activated: periodForm.activated }),
+      });
+      void data;
+      notify({ title: "Submission period saved", variant: "success" });
+      await load();
+    } catch (e) {
+      notify({ title: "Could not save period", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setSavingPeriod(false);
+    }
+  }
+
+  async function createStaff(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingStaff(true);
+    try {
+      const data = await api<{ ok: true; temporaryPassword: string; staff: Staff }>("/api/admin/staff", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(newStaff),
+      });
+      setTempPassword({ label: `New account ${data.staff.email}`, password: data.temporaryPassword });
+      setNewStaff({ name: "", email: "", role: "business" });
+      notify({ title: "Staff account created", description: "Temporary password shown once below.", variant: "success" });
+      await load();
+    } catch (e) {
+      notify({ title: "Could not create account", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setCreatingStaff(false);
+    }
+  }
+
+  async function resetPassword(staffId: string, email: string) {
+    if (!confirm(`Reset password for ${email}? Existing sessions will be revoked.`)) return;
+    try {
+      const data = await api<{ ok: true; temporaryPassword: string }>("/api/admin/staff/reset-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ staffId }),
+      });
+      setTempPassword({ label: `Password reset for ${email}`, password: data.temporaryPassword });
+      notify({ title: "Password reset", description: "Temporary password shown once below.", variant: "success" });
+    } catch (e) {
+      notify({ title: "Reset failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    }
+  }
+
+  const p = overview?.period;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <NavBar>
+        <NavBarInner>
+          <NavBrand><KodikosLogo /><span className="hidden text-sm text-muted-foreground sm:inline">Admin dashboard</span></NavBrand>
+          <NavLinks className="hidden md:flex">
+            <NavLink href="/admin" active>Overview</NavLink>
+            <NavLink href="/admin/teams">Teams</NavLink>
+          </NavLinks>
+          <NavSpacer />
+          <div className="flex items-center gap-2"><ThemeToggle /><LogoutButton redirectTo="/login" /></div>
+        </NavBarInner>
+      </NavBar>
+
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">
+        <div className="space-y-1">
+          <p className="text-sm font-medium tracking-wide text-primary uppercase">Admin</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Dashboard overview</h1>
+          <p className="text-sm text-muted-foreground">Manage period, mentors, teams, evaluations, and GitHub review. Public leaderboard is not enabled here.</p>
+        </div>
+
+        {error ? <ErrorState title="Could not load dashboard" message={error} /> : null}
+        {loading || !overview ? <LoadingState label="Loading dashboard…" /> : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Card><CardHeader><CardDescription>Total teams</CardDescription><CardTitle>{overview.totalTeams}</CardTitle></CardHeader></Card>
+              <Card><CardHeader><CardDescription>Submissions</CardDescription><CardTitle>{overview.submissions.fullySubmitted} / {overview.totalTeams}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">Fully submitted (2 links + 3 PDFs). Any activity: {overview.submissions.any}.</CardContent></Card>
+              <Card><CardHeader><CardDescription>Submission period</CardDescription><CardTitle className="text-lg">{overview.period.state}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">{overview.period.activated ? "Activated" : "Not activated"} · {overview.period.timezone}</CardContent></Card>
+              <Card><CardHeader><CardDescription>Evaluation progress</CardDescription><CardTitle>{overview.evaluation.fullyEvaluated} / {overview.totalTeams}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">Fully scored teams. Avg total: {overview.evaluation.averageTotal} / 100.</CardContent></Card>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card>
+                <CardHeader><CardTitle>Submission period</CardTitle><CardDescription>Configure opening/closing dates and activation. Server-side rules remain enforced.</CardDescription></CardHeader>
+                <CardContent>
+                  <form className="space-y-4" onSubmit={savePeriod}>
+                    <div className="space-y-1.5"><Label htmlFor="opens">Opens at (local)</Label><Input id="opens" type="datetime-local" value={periodForm.opensAt} onChange={(e) => setPeriodForm((p) => ({ ...p, opensAt: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label htmlFor="closes">Closes at (local)</Label><Input id="closes" type="datetime-local" value={periodForm.closesAt} onChange={(e) => setPeriodForm((p) => ({ ...p, closesAt: e.target.value }))} /></div>
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={periodForm.activated} onChange={(e) => setPeriodForm((p) => ({ ...p, activated: e.target.checked }))} /> Activated</label>
+                    <p className="text-xs text-muted-foreground">Status: {p?.state}. {p?.opensAt ? `Opens: ${new Date(p.opensAt).toLocaleString()}. ` : ""}{p?.closesAt ? `Closes: ${new Date(p.closesAt).toLocaleString()}.` : ""}</p>
+                    <Button type="submit" disabled={savingPeriod}>{savingPeriod ? "Saving…" : "Save period"}</Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle>GitHub verification summary</CardTitle><CardDescription>Latest check status per team. Manual review/re-verify is available in Team management.</CardDescription></CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {(["verified","pending","inconclusive","post_deadline_changes","failed","no_check"] as const).map((k) => (
+                    <div key={k} className="flex items-center justify-between"><span className="text-muted-foreground">{k.replaceAll("_", " ")}</span><Badge variant={k==="verified"?"success":k==="post_deadline_changes"||k==="failed"?"danger":k==="inconclusive"?"warning":"muted"}>{overview.github[k] ?? 0}</Badge></div>
+                  ))}
+                  <div className="pt-2"><Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/admin/teams">Open team management / GitHub review</Link></div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card>
+              <CardHeader><CardTitle>Mentor / staff accounts</CardTitle><CardDescription>Create mentor accounts and reset passwords. Password hashes are never shown.</CardDescription></CardHeader>
+              <CardContent className="space-y-4">
+                {tempPassword ? (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+                    <p className="font-medium text-foreground">{tempPassword.label} — temporary password (shown once)</p>
+                    <code className="mt-1 block break-all text-xs">{tempPassword.password}</code>
+                  </div>
+                ) : null}
+                <form className="grid gap-3 md:grid-cols-4" onSubmit={createStaff}>
+                  <div className="space-y-1.5"><Label htmlFor="sname">Name</Label><Input id="sname" value={newStaff.name} onChange={(e)=>setNewStaff((p)=>({...p,name:e.target.value}))} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="semail">Email</Label><Input id="semail" type="email" value={newStaff.email} onChange={(e)=>setNewStaff((p)=>({...p,email:e.target.value}))} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="srole">Role</Label>
+                    <select id="srole" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={newStaff.role} onChange={(e)=>setNewStaff((p)=>({...p,role:e.target.value}))}>
+                      <option value="business">Business mentor</option>
+                      <option value="marketing">Marketing mentor</option>
+                      <option value="technical">Technical mentor</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end"><Button type="submit" disabled={creatingStaff} className="w-full">{creatingStaff?"Creating…":"Create account"}</Button></div>
+                </form>
+                <div className="overflow-auto rounded-lg border border-border">
+                  <Table>
+                    <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Active</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+                    <TableBody>
+                      {staff.map((s) => (
+                        <TableRow key={s.id}>
+                          <TableCell className="font-medium">{s.name}</TableCell>
+                          <TableCell className="text-muted-foreground">{s.email}</TableCell>
+                          <TableCell>{s.role}</TableCell>
+                          <TableCell>{s.active ? "Yes" : "No"}</TableCell>
+                          <TableCell><Button size="sm" variant="outline" onClick={() => void resetPassword(s.id, s.email)}>Reset password</Button></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader><CardTitle>Evaluation overview</CardTitle><CardDescription>Per-team score breakdown and totals (out of 100). Use Team management for detailed inspection/corrections.</CardDescription></CardHeader>
+              <CardContent>
+                {overview.teams.length === 0 ? <EmptyState title="No teams yet" description="Import teams to see evaluation progress." /> : (
+                  <div className="overflow-auto rounded-lg border border-border">
+                    <Table>
+                      <TableHeader><TableRow><TableHead>Team</TableHead><TableHead>Business (50)</TableHead><TableHead>Validation (5)</TableHead><TableHead>Marketing (20)</TableHead><TableHead>Technical (25)</TableHead><TableHead>Total</TableHead><TableHead>Progress</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+                      <TableBody>
+                        {overview.teams.map((t) => (
+                          <TableRow key={t.id}>
+                            <TableCell className="font-medium">{t.name}</TableCell>
+                            <TableCell>{t.business ?? "—"}</TableCell>
+                            <TableCell>{t.validation ?? "—"}</TableCell>
+                            <TableCell>{t.marketing ?? "—"}</TableCell>
+                            <TableCell>{t.technical ?? "—"}</TableCell>
+                            <TableCell>{t.total} / 100</TableCell>
+                            <TableCell><Badge variant={t.scoredCount===4?"success":t.scoredCount>0?"warning":"muted"}>{t.scoredCount}/4</Badge></TableCell>
+                            <TableCell><Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/admin/teams?team=${t.id}`}>Manage</Link></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
