@@ -4,9 +4,79 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 7 (Submission Management and PDF Uploads) implemented and tested locally. GitHub verification, mentor dashboards, scoring, public rankings, and later milestones not started.
-- **Blocker:** Owner review of the Milestone 7 acceptance report.
-- **Next action:** Owner reviews Milestone 7 results, then approves Milestone 8 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 8 (GitHub Repository Verification) implemented and tested locally. Mentor dashboards, scoring, public rankings, and later milestones not started.
+- **Blocker:** Owner review of the Milestone 8 acceptance report.
+- **Next action:** Owner reviews Milestone 8 results, then approves Milestone 9 (per `IMPLEMENTATION_PLAN.md`).
+
+## Milestone 8 — GitHub Repository Verification (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- GitHub App-based repository verification (webhook + activity reconciliation) + minimal admin review/re-verify in existing admin team-management area. No mentor dashboards, no scoring, no public rankings, no full admin dashboard, no participant upload/auth changes.
+
+### Files created / changed
+- `src/lib/github/config.ts` — env config (`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, optional `GITHUB_APP_SLUG`); no secrets logged/stored in DB.
+- `src/lib/github/repo.ts` — strict GitHub repo URL parsing/identity validation (github.com only, owner/repo format, no creds/ports/path tricks).
+- `src/lib/github/signature.ts` — `X-Hub-Signature-256` HMAC-SHA256 verification over raw body using timing-safe compare.
+- `src/lib/github/app.ts` — GitHub App JWT (RS256) + installation lookup + installation access token + installation repos fetch; GitHub API calls restricted to `https://api.github.com`.
+- `src/lib/github/activity.ts` — repo metadata/activity fetch; paginated activity reconciliation via Link `rel="next"` cursors until window around closing covered (bounded pages).
+- `src/lib/github/verify.ts` — verification orchestration; stores append-only `GithubCheck` rows with evidence in `details`; classifies pending/verified/post_deadline_changes/inconclusive/failed.
+- `src/lib/github/webhook.ts` — webhook validation (signature, delivery id, event type, size limit), dedupe by `github_deliveries` PK (`X-GitHub-Delivery`), safe processing.
+- `src/app/api/github/webhook/route.ts` — POST webhook endpoint (raw body signature verification).
+- `src/app/api/admin/github/verify/route.ts` — admin-only manual re-verification (CSRF + audited).
+- `src/app/api/admin/github/review/route.ts` — admin-only review/outcome record (CSRF + audited).
+- `src/app/api/admin/teams/[teamId]/route.ts` — includes latest GitHub check/history + repo/install link info for admin view.
+- `src/components/admin/admin-teams-manager.tsx` — minimal GitHub status/evidence/re-verify/review controls in existing admin team detail.
+- `src/lib/github/github.test.ts` — Vitest coverage (synthetic/mocked GitHub API + real test DB).
+- `.env.example` — added `GITHUB_APP_SLUG`.
+- `PROGRESS.md` — this entry.
+
+### GitHub App configuration / permissions (verified by docs; not real-infra tested)
+- Auth: GitHub App JWT (RS256, short-lived) -> installation access token (short-lived). Tokens never stored in DB/logs; private key/webhook secret env-only.
+- Required permissions (per S35-S37 / local spec): **Contents: Read-only** + **Metadata: Read-only** (mandatory). Sufficient for repo metadata, repo activity (`GET /repos/{owner}/{repo}/activity`), commits head lookup, and `push` webhook subscription. No write scopes.
+- Webhook events handled: `push` (primary), `installation`, `installation_repositories`, `repository` (installation/repo access changes), `ping`, `meta` (accepted/recorded). Unknown events ignored (202).
+- Installation link: configurable via `GITHUB_APP_SLUG` (`https://github.com/apps/<slug>/installations/new`).
+
+### Webhook / verification behavior
+- Signature: `X-Hub-Signature-256` over raw body, HMAC-SHA256, constant-time compare; missing/invalid rejected (401).
+- Dedupe/idempotency: delivery persisted with `X-GitHub-Delivery` as `github_deliveries` PK; duplicate deliveries return 200 no-op.
+- Oversize payload rejected (5MB guard; GitHub max 25MB noted). Delivery recorded before processing; on processing error delivery remains for reconciliation/manual reverify.
+- Verification uses server-provided GitHub timestamps (activity `timestamp`) compared to server closing time (Africa/Algiers-configured period `closes_at`). Initial SHA is informational only.
+- Cross-check: repo metadata `pushed_at` used only as corroboration; if `pushed_at` is after closing but no post-deadline activity evidence is found, result is Inconclusive (conflicting/missing coverage).
+- Admin manual re-verify and review are CSRF-protected, admin-only, and audited (`github.verify.manual`, `github.review`).
+
+### Activity timestamp findings (documented; based on official docs + local spec)
+- `GET /repos/{owner}/{repo}/activity` items include `timestamp` (activity time), `activity_type`, `ref`, `before`, `after`, `actor`, `id`; they do **not** include `pushed_at`. `pushed_at` belongs to repository metadata.
+- Push activity timestamp is the source for pre/post-deadline comparison; webhook delivery time is not treated as push time.
+- Pagination uses Link cursors (`before`/`after` cursor params in links), not timestamp filters.
+
+### Verification states
+- `pending` — no URL/not yet final or pre-closing informational snapshot.
+- `verified` — after closing, no post-deadline activity detected in checked window and no conflicting metadata signal.
+- `post_deadline_changes` — activity timestamp strictly after closing detected; review required.
+- `inconclusive` — missing installation/not included, config missing, API/permission/rate-limit/network failure, missing/conflicting timestamps/coverage; no penalty.
+- `failed` — definitive negative (e.g., repo confirmed missing/inaccessible via installed app path).
+
+### DB changes
+- **No migration.** Reused existing `github_checks` and `github_deliveries` tables; evidence stored in `github_checks.details` JSON.
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS |
+| `npm test` | PASS — 9 files / 105 tests passed (existing suites + new GitHub tests) |
+| `npm run build` | PASS |
+| `npx playwright test --reporter=line` | PASS — 5/5 existing safe E2E checks |
+
+### Outstanding issues / real-infrastructure tests not performed
+- **Not tested against real GitHub App / real repository / real webhook deliveries.** All GitHub API/webhook cases were synthetic/mocked.
+- No background retry worker for failed webhook processing; delivery is recorded and admin manual re-verify/reconciliation can recover.
+- Installation/removal events are accepted/recorded; if event cannot be mapped to a team, no automatic team check is triggered (manual re-verify available).
+- Activity reconciliation is bounded (max pages) and uses repo `pushed_at` only as corroboration; incomplete coverage returns Inconclusive.
+- `qpdf` not used (M7 decision remains: `pdfinfo`).
+- Mentor dashboards, scoring, public rankings not started.
 
 ## Milestone 7 — Submission Management and PDF Uploads (2026-12-04)
 

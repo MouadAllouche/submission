@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAdminSession } from "@/lib/auth/guards";
+import { parseGithubRepoUrl } from "@/lib/github/repo";
 
 export async function GET(
   request: NextRequest,
@@ -33,6 +34,20 @@ export async function GET(
           checkinMethodRaw: true,
         },
       },
+      submission: { select: { githubUrl: true, designUrl: true, updatedAt: true } },
+      githubChecks: {
+        orderBy: { checkedAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          status: true,
+          initialSha: true,
+          finalSha: true,
+          pushedAtSeen: true,
+          details: true,
+          checkedAt: true,
+        },
+      },
     },
   });
 
@@ -40,5 +55,31 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ team });
+  const latest = team.githubChecks[0] ?? null;
+  const githubUrl = team.submission?.githubUrl ?? null;
+  const repo = githubUrl ? parseGithubRepoUrl(githubUrl) : null;
+  const appSlug = process.env.GITHUB_APP_SLUG?.trim() || null;
+
+  return NextResponse.json({
+    team: {
+      ...team,
+      github: {
+        githubUrl,
+        repo,
+        installationUrl: appSlug ? `https://github.com/apps/${appSlug}/installations/new` : null,
+        latest: latest
+          ? {
+              ...latest,
+              checkedAt: latest.checkedAt.toISOString(),
+              pushedAtSeen: latest.pushedAtSeen?.toISOString() ?? null,
+            }
+          : null,
+        history: team.githubChecks.map((c) => ({
+          ...c,
+          checkedAt: c.checkedAt.toISOString(),
+          pushedAtSeen: c.pushedAtSeen?.toISOString() ?? null,
+        })),
+      },
+    },
+  });
 }

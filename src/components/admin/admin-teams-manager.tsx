@@ -15,7 +15,12 @@ import { useToast } from "@/components/ui/toast";
 
 type TeamRow = { id: string; name: string; participantCount: number; createdAt: string; updatedAt: string };
 type Participant = { id: string; registrationId: string; firstName: string; familyName: string; checkinStatusRaw: string | null; checkinAtRaw: string | null; checkinMethodRaw: string | null };
-type TeamDetail = { id: string; name: string; createdAt: string; updatedAt: string; participants: Participant[] };
+type GithubCheck = { id: string; status: string; initialSha: string | null; finalSha: string | null; pushedAtSeen: string | null; details: Record<string, unknown> | null; checkedAt: string };
+type TeamDetail = {
+  id: string; name: string; createdAt: string; updatedAt: string; participants: Participant[];
+  submission?: { githubUrl: string | null; designUrl: string | null; updatedAt: string } | null;
+  github?: { githubUrl: string | null; repo: { owner: string; repo: string; canonicalUrl: string } | null; installationUrl: string | null; latest: GithubCheck | null; history: GithubCheck[] } | null;
+};
 type ImportRun = { id: string; fileSha256: string; counts: Record<string, unknown>; createdAt: string; admin: { id: string; name: string; email: string } };
 
 type Preview = {
@@ -55,6 +60,8 @@ export function AdminTeamsManager() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [resetCodeResult, setResetCodeResult] = useState<{ teamName: string; code: string } | null>(null);
+  const [githubBusy, setGithubBusy] = useState(false);
+  const [reviewNote, setReviewNote] = useState("");
 
   async function loadTeams(q = query) {
     const data = await api<{ teams: TeamRow[] }>(`/api/admin/teams?q=${encodeURIComponent(q)}`);
@@ -127,6 +134,41 @@ export function AdminTeamsManager() {
       notify({ title: "Team code reset", description: "The new code is shown once. Share it securely.", variant: "success" });
     } catch (e) {
       notify({ title: "Reset failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    }
+  }
+
+  async function reverifyGithub(teamId: string) {
+    setGithubBusy(true);
+    try {
+      const data = await api<{ ok: true; result: { status: string; reason: string } }>("/api/admin/github/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ teamId }),
+      });
+      notify({ title: "GitHub verification updated", description: `${data.result.status}: ${data.result.reason}`, variant: data.result.status === "post_deadline_changes" ? "error" : "success" });
+      await openTeam(teamId);
+    } catch (e) {
+      notify({ title: "Verification failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setGithubBusy(false);
+    }
+  }
+
+  async function reviewGithub(teamId: string, status: string) {
+    setGithubBusy(true);
+    try {
+      await api<{ ok: true }>("/api/admin/github/review", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ teamId, status, note: reviewNote }),
+      });
+      notify({ title: "Review recorded", description: `Status set to ${status}.`, variant: "success" });
+      setReviewNote("");
+      await openTeam(teamId);
+    } catch (e) {
+      notify({ title: "Review failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setGithubBusy(false);
     }
   }
 
@@ -400,7 +442,46 @@ export function AdminTeamsManager() {
                 <>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void resetCode(selected.id, selected.name)}>Reset team code</Button>
+                    <Button size="sm" variant="outline" disabled={githubBusy} onClick={() => void reverifyGithub(selected.id)}>Re-verify GitHub</Button>
                   </div>
+
+                  <div className="space-y-3 rounded-lg border border-border p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-medium text-foreground">GitHub verification</p>
+                      {selected.github?.latest ? (
+                        <Badge variant={selected.github.latest.status === "verified" ? "success" : selected.github.latest.status === "post_deadline_changes" ? "danger" : selected.github.latest.status === "inconclusive" ? "warning" : selected.github.latest.status === "failed" ? "danger" : "muted"}>
+                          {selected.github.latest.status}
+                        </Badge>
+                      ) : (
+                        <Badge variant="muted">no check</Badge>
+                      )}
+                    </div>
+                    <div className="space-y-1 text-sm text-muted-foreground">
+                      <p><span className="font-medium text-foreground">Repository:</span> {selected.github?.githubUrl ?? "—"}</p>
+                      <p><span className="font-medium text-foreground">Repo identity:</span> {selected.github?.repo ? `${selected.github.repo.owner}/${selected.github.repo.repo}` : "—"}</p>
+                      <p><span className="font-medium text-foreground">Installation:</span> {String((selected.github?.latest?.details as Record<string, unknown> | null)?.installationId ?? "Not confirmed")}</p>
+                      <p><span className="font-medium text-foreground">Last checked:</span> {selected.github?.latest?.checkedAt ? new Date(selected.github.latest.checkedAt).toLocaleString() : "—"}</p>
+                      <p><span className="font-medium text-foreground">Default branch:</span> {String((selected.github?.latest?.details as Record<string, unknown> | null)?.defaultBranch ?? "—")}</p>
+                      <p><span className="font-medium text-foreground">Initial SHA (informational):</span> <span className="font-mono text-xs">{selected.github?.latest?.initialSha ?? "—"}</span></p>
+                      <p><span className="font-medium text-foreground">Latest seen SHA:</span> <span className="font-mono text-xs">{selected.github?.latest?.finalSha ?? "—"}</span></p>
+                      <p><span className="font-medium text-foreground">Reason/evidence:</span> {String((selected.github?.latest?.details as Record<string, unknown> | null)?.evidenceSummary ?? (selected.github?.latest?.details as Record<string, unknown> | null)?.reason ?? "—")}</p>
+                    </div>
+                    {selected.github?.installationUrl ? (
+                      <p className="text-xs text-muted-foreground">App install link (admin-configured): <a className="text-primary underline-offset-4 hover:underline" href={selected.github.installationUrl} target="_blank" rel="noreferrer">{selected.github.installationUrl}</a></p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Set <code>GITHUB_APP_SLUG</code> to show an installation link for teams.</p>
+                    )}
+                    <div className="grid gap-2">
+                      <Label htmlFor="github-review-note">Admin review note (audited)</Label>
+                      <Input id="github-review-note" value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="Optional note for review outcome" />
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={githubBusy} onClick={() => void reviewGithub(selected.id, "verified")}>Mark reviewed: verified</Button>
+                        <Button size="sm" variant="outline" disabled={githubBusy} onClick={() => void reviewGithub(selected.id, "inconclusive")}>Mark reviewed: inconclusive</Button>
+                        <Button size="sm" variant="destructive" disabled={githubBusy} onClick={() => void reviewGithub(selected.id, "post_deadline_changes")}>Mark reviewed: post-deadline</Button>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="max-h-[24rem] overflow-auto rounded-lg border border-border">
                     <Table>
                       <TableHeader>
