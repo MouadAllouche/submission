@@ -4,12 +4,53 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 11 (Minimal Admin Dashboard) implemented and tested locally. Public rankings/leaderboard (Milestone 12) not started.
-- **Blocker:** Owner review of the Milestone 11 acceptance report.
-- **Next action:** Owner reviews Milestone 11 results, then approves Milestone 12 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 12 (Public Rankings / Leaderboard) implemented and tested locally. No deployment/additional milestones started.
+- **Blocker:** Owner review of the Milestone 12 acceptance report.
+- **Next action:** Owner reviews Milestone 12 results and decides next step (deployment/readiness work is outside M12 scope).
 
 
 
+
+
+## Milestone 12 — Public Rankings / Leaderboard (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Public leaderboard page + admin publish/unpublish controls using existing scoring/ranking-publication models. No new scoring rules, no deployment/Docker changes, no unrelated M1–M11 refactors.
+
+### Files created / changed
+- `src/lib/rankings.ts` — ranking computation (competition ranking 1,1,3), publication state get/set (admin-audited), public leaderboard query (approved fields only).
+- `src/app/rankings/page.tsx` — public rankings page (no auth). Shows unavailable state when unpublished; shows leaderboard only when published. Generic metadata; dynamic render via `connection()` inside Suspense (Next 16 cacheComponents-compatible).
+- `src/app/api/admin/rankings/publication/route.ts` — admin-only GET/POST publication state (CSRF on POST, server-side admin authZ).
+- `src/components/admin/admin-dashboard.tsx` — added admin publication control card/button and public rankings nav link (reused existing dashboard).
+- `src/lib/rankings.test.ts` — Vitest tests for sorting/ties, missing-score zeros, max total 100, approved-fields-only, publication toggle, admin-only authorization.
+- `e2e/rankings.spec.ts` — Playwright smoke test for public rankings page (accessible, unpublished state does not expose leaderboard table).
+- `PROGRESS.md` — this entry.
+
+### Behavior / rules
+- Public leaderboard displays only: rank, team name, business (0-50), validation (0-5), marketing (0-20), technical (0-25), total (0-100).
+- Totals computed from existing score records; missing criteria count as zero; existing score limits preserved (M10 rules unchanged).
+- Sorting: total descending. Tie handling: competition ranking (equal totals share rank; next rank skips, e.g. 1,1,3).
+- Rankings hidden until explicitly published. Unpublishing hides public leaderboard immediately. Publication toggle is admin-only and audited.
+- No unpublished ranking data exposed via APIs/server components/page source/metadata (public page renders unavailable state; no public ranking API; admin API requires admin session).
+- No participant names/registration IDs/emails/team codes/mentor info/internal feedback/audit records/GitHub secrets/submission docs/private URLs exposed.
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS (after removing 2 unused test vars) |
+| `npm test` | PASS — 13 files / 138 tests passed (includes ranking tests; existing suites remain passing) |
+| `npm run build` | PASS (includes `/rankings` and admin publication API) |
+| `npx playwright test --reporter=line` | PASS — 10/10 (existing 9 + rankings smoke) |
+
+### Known limitations
+- No DB migration added (reused existing `ranking_publication` singleton model) — none needed.
+- Public page uses dynamic server rendering (`connection()` + Suspense) so publication state changes take effect immediately.
+- No E2E test for admin publish/unpublish click flow (covered by Vitest route/service tests; Playwright smoke covers public unpublished state).
+- Leaderboard includes all teams (including zero-score teams) when published; this matches "missing criteria count as zero" and keeps output simple/public-safe.
+- Real GitHub production integration still not tested.
 
 ## Milestone 11 — Minimal Admin Dashboard (2026-12-04)
 

@@ -55,15 +55,19 @@ export function AdminDashboard() {
   const [newStaff, setNewStaff] = useState({ name: "", email: "", role: "business" });
   const [creatingStaff, setCreatingStaff] = useState(false);
   const [tempPassword, setTempPassword] = useState<{ label: string; password: string } | null>(null);
+  const [publication, setPublication] = useState<{ published: boolean; publishedAt: string | null } | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
   async function load() {
     try {
-      const [o, s] = await Promise.all([
+      const [o, s, p] = await Promise.all([
         api<{ overview: Overview }>("/api/admin/overview"),
         api<{ staff: Staff[] }>("/api/admin/staff"),
+        api<{ publication: { published: boolean; publishedAt: string | null } }>("/api/admin/rankings/publication"),
       ]);
       setOverview(o.overview);
       setStaff(s.staff);
+      setPublication(p.publication);
       setPeriodForm({
         opensAt: toLocalInput(o.overview.period.opensAt),
         closesAt: toLocalInput(o.overview.period.closesAt),
@@ -138,6 +142,24 @@ export function AdminDashboard() {
     }
   }
 
+  async function togglePublication() {
+    if (!publication) return;
+    setPublishing(true);
+    try {
+      const data = await api<{ publication: { published: boolean; publishedAt: string | null } }>("/api/admin/rankings/publication", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ published: !publication.published }),
+      });
+      setPublication(data.publication);
+      notify({ title: data.publication.published ? "Rankings published" : "Rankings unpublished", variant: "success" });
+    } catch (e) {
+      notify({ title: "Could not update rankings", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   const p = overview?.period;
 
   return (
@@ -148,6 +170,7 @@ export function AdminDashboard() {
           <NavLinks className="hidden md:flex">
             <NavLink href="/admin" active>Overview</NavLink>
             <NavLink href="/admin/teams">Teams</NavLink>
+            <NavLink href="/rankings">Public rankings</NavLink>
           </NavLinks>
           <NavSpacer />
           <div className="flex items-center gap-2"><ThemeToggle /><LogoutButton redirectTo="/login" /></div>
@@ -170,6 +193,24 @@ export function AdminDashboard() {
               <Card><CardHeader><CardDescription>Submission period</CardDescription><CardTitle className="text-lg">{overview.period.state}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">{overview.period.activated ? "Activated" : "Not activated"} · {overview.period.timezone}</CardContent></Card>
               <Card><CardHeader><CardDescription>Evaluation progress</CardDescription><CardTitle>{overview.evaluation.fullyEvaluated} / {overview.totalTeams}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">Fully scored teams. Avg total: {overview.evaluation.averageTotal} / 100.</CardContent></Card>
             </div>
+
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <CardTitle>Public rankings publication</CardTitle>
+                    <CardDescription>Control whether the public leaderboard is visible. Unpublishing hides it immediately.</CardDescription>
+                  </div>
+                  <Badge variant={publication?.published ? "success" : "muted"}>{publication?.published ? "Published" : "Unpublished"}</Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3">
+                <Button onClick={() => void togglePublication()} disabled={publishing || !publication}>
+                  {publishing ? "Saving…" : publication?.published ? "Unpublish rankings" : "Publish rankings"}
+                </Button>
+                {publication?.publishedAt ? <p className="text-sm text-muted-foreground">Published at: {new Date(publication.publishedAt).toLocaleString()}</p> : <p className="text-sm text-muted-foreground">No public ranking data is exposed until published.</p>}
+              </CardContent>
+            </Card>
 
             <div className="grid gap-6 lg:grid-cols-2">
               <Card>
