@@ -27,6 +27,9 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts"],
     globalSetup: ["./src/test/global-setup.ts"],
+    // DB integration tests share one real PostgreSQL test database, so run test
+    // files sequentially to avoid cross-file truncation races.
+    fileParallelism: false,
     env: {
       // Database tests use the dedicated test database, never the dev one.
       DATABASE_URL: testDatabaseUrl(),

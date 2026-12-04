@@ -4,9 +4,59 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 2 (Database schema & migrations) implemented, tested against a real PostgreSQL instance, and committed locally.
-- **Blocker:** Owner review of the Milestone 2 acceptance report. Authentication and all later milestones are not started.
-- **Next action:** Owner reviews Milestone 2 results, then approves Milestone 3 (Auth & permissions).
+- **Phase:** Milestone 3 (Authentication & permissions) implemented and tested locally. Submission forms/dashboards not started.
+- **Blocker:** Owner review of the Milestone 3 acceptance report.
+- **Next action:** Owner reviews Milestone 3 results, then approves Milestone 4 (Design system) / next planned milestone.
+
+## Milestone 3 — Authentication & permissions (2026-12-04)
+
+Status: implemented and tested locally (not committed yet at time of writing this section).
+
+### Milestone 2 review condition (test DB safety) — VERIFIED
+- `src/test/test-db.ts` now allows destructive test setup only for the dedicated `kodikos_test` database name and refuses forbidden names (`kodikos_dev`, `kodikos_prod`, `kodikos_production`, `production`, `postgres`).
+- `src/test/global-setup.ts` asserts the target DB name before running `prisma migrate deploy`.
+- `src/lib/schema.test.ts` and `src/lib/auth/auth.test.ts` call `assertSafeDatabaseConnection()` before `TRUNCATE`; truncation refuses unless `current_database()` is `kodikos_test`.
+- Vitest is configured with `fileParallelism: false` because tests share one real PostgreSQL test database.
+
+### Files created / changed
+- `src/lib/auth/team-code.ts` — D-38 normalization (trim + remove only U+200E/U+200F), HMAC-SHA-256 digest, code generator.
+- `src/lib/auth/password.ts` — Argon2id hash/verify (OWASP baseline m=19456,t=2,p=1).
+- `src/lib/auth/session.ts` — opaque token, SHA-256 token hash storage, cookie config, create/get/revoke/expiry (team 24h abs/12h idle; staff 12h abs/2h idle).
+- `src/lib/auth/rate-limit.ts` — in-process fixed-window limiter (IP + digest/email buckets).
+- `src/lib/auth/csrf.ts` — same-origin / Sec-Fetch-Site check for mutating requests.
+- `src/lib/auth/guards.ts` — server-side session/team/staff/admin guards (default deny).
+- `src/lib/auth/audit.ts` — audit log helper (no secrets).
+- `src/app/api/auth/team-login/route.ts` — team login (generic errors, rate limited).
+- `src/app/api/auth/staff-login/route.ts` — staff login (Argon2id, generic errors, rate limited).
+- `src/app/api/auth/logout/route.ts` — logout + session revocation + cookie clear.
+- `src/app/api/admin/teams/reset-code/route.ts` — admin-only code reset; replaces digest, invalidates team sessions, audits, returns new code once.
+- `src/app/api/me/route.ts` — authenticated session identity endpoint (no secrets) for server-side auth verification.
+- `src/lib/auth/auth.test.ts` — real-DB auth/permission tests.
+- `vitest.config.ts` — sequential DB test execution.
+- `src/test/test-db.ts`, `src/test/global-setup.ts`, `src/lib/schema.test.ts` — destructive-operation safety guards.
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm test` (`vitest run`) | PASS — 4 files / 43 tests passed (includes Milestone 1 + schema + new auth tests) |
+| `npm run lint` | PASS |
+| `npm run build` | PASS — routes: `/api/auth/team-login`, `/api/auth/staff-login`, `/api/auth/logout`, `/api/admin/teams/reset-code`, `/api/me`, `/api/health` dynamic |
+
+### Security notes
+- Team codes are normalized per D-38 and stored only as HMAC-SHA-256 digests; plaintext codes are never stored.
+- Staff passwords use Argon2id; password hashes and session tokens are never returned by API responses.
+- Session identity comes from server-side session lookup only; client-supplied team IDs/roles are not trusted for identity.
+- Login responses are generic; no passwords/codes/session tokens are logged.
+- Rate limiting is in-process (single-instance limitation, per T-02 note).
+- CSRF protection uses SameSite cookie + Origin/Sec-Fetch-Site checks on mutating routes.
+
+### Outstanding issues / deferred
+- No submission forms, dashboards, CSV import UI, scoring, or GitHub routes (out of scope).
+- Rate limiter is in-process only; distributed store deferred if multi-instance deployment is introduced.
+- Login attempt counting is conservative (counts attempts, not only failed attempts) — safe but stricter than the minimum.
+- No email delivery / password reset flow for staff (not requested).
+- Real-infrastructure checks (Tunnel/GitHub/OpenScaler) remain pending later milestones.
 
 ## Milestone 1 — Foundation & dependencies (2026-12-04)
 
@@ -152,8 +202,8 @@ Status: implemented, tested against real PostgreSQL, committed locally. No auth,
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Foundation & dependencies | DONE — ACCEPTED |
-| 2 | Database & migrations | DONE LOCALLY — AWAITING REVIEW |
-| 3 | Auth & permissions | NOT STARTED |
+| 2 | Database & migrations | DONE — ACCEPTED (test DB cleanup guard verified in Milestone 3) |
+| 3 | Auth & permissions | DONE LOCALLY — AWAITING REVIEW |
 | 4 | Design system | NOT STARTED |
 | 5 | CSV import & team management | NOT STARTED |
 | 6 | Participant portal | NOT STARTED |

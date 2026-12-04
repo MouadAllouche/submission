@@ -6,6 +6,14 @@ import { Client } from "pg";
 // TEST_DATABASE_URL.
 export const TEST_DATABASE_NAME = "kodikos_test";
 
+const FORBIDDEN_DATABASE_NAMES = new Set([
+  "kodikos_dev",
+  "kodikos_prod",
+  "kodikos_production",
+  "production",
+  "postgres",
+]);
+
 function rawBaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   if (!raw) {
@@ -34,6 +42,20 @@ function testDatabaseName(): string {
   return TEST_DATABASE_NAME;
 }
 
+export function assertSafeTestDatabaseName(name: string): void {
+  if (name !== TEST_DATABASE_NAME) {
+    throw new Error(
+      `Refusing to run destructive test setup against "${name}". ` +
+        `Tests may only target the dedicated "${TEST_DATABASE_NAME}" database.`,
+    );
+  }
+  if (FORBIDDEN_DATABASE_NAMES.has(name)) {
+    throw new Error(
+      `Refusing to run destructive test setup against forbidden database "${name}".`,
+    );
+  }
+}
+
 function adminDatabaseUrl(): string {
   const url = new URL(rawBaseUrl());
   url.pathname = "/postgres";
@@ -44,6 +66,7 @@ function adminDatabaseUrl(): string {
 // have CREATEDB (the local development superuser does).
 export async function ensureTestDatabase(): Promise<string> {
   const name = testDatabaseName();
+  assertSafeTestDatabaseName(name);
   const client = new Client({ connectionString: adminDatabaseUrl() });
   await client.connect();
   try {
@@ -58,4 +81,20 @@ export async function ensureTestDatabase(): Promise<string> {
     await client.end();
   }
   return testDatabaseUrl();
+}
+
+// Hard guard used before any destructive test cleanup.
+export async function assertSafeDatabaseConnection(
+  query: <T = unknown>(sql: string) => Promise<T>,
+): Promise<void> {
+  const rows = (await query(
+    "SELECT current_database() AS db",
+  )) as Array<{ db: string }>;
+  const current = rows[0]?.db;
+  if (current !== TEST_DATABASE_NAME) {
+    throw new Error(
+      `Refusing destructive test cleanup on database "${String(current)}"; ` +
+        `expected "${TEST_DATABASE_NAME}".`,
+    );
+  }
 }

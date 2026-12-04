@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "./db";
+import { assertSafeDatabaseConnection } from "@/test/test-db";
 
 function digest(): string {
   return randomBytes(32).toString("hex");
@@ -63,7 +64,8 @@ function fileData(
 }
 
 beforeEach(async () => {
-  // Only the dedicated test database is ever truncated (see src/test/test-db.ts).
+  // Hard guard: refuse to truncate anything except the dedicated test DB.
+  await assertSafeDatabaseConnection(async (sql) => prisma.$queryRawUnsafe(sql));
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "audit_log", "import_runs", "github_deliveries", "github_checks", "scores", "ranking_publication", "submission_period", "deliverable_files", "submissions", "sessions", "participants", "teams", "staff_users" RESTART IDENTITY CASCADE',
   );
