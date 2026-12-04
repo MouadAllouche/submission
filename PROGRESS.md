@@ -4,9 +4,60 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 6 (Participant Portal) implemented and tested locally. Submission upload/URL saving/versioning, GitHub verification, mentor dashboards, scoring, public rankings, and new admin dashboard features not started.
-- **Blocker:** Owner review of the Milestone 6 acceptance report.
-- **Next action:** Owner reviews Milestone 6 results, then approves Milestone 7 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 7 (Submission Management and PDF Uploads) implemented and tested locally. GitHub verification, mentor dashboards, scoring, public rankings, and later milestones not started.
+- **Blocker:** Owner review of the Milestone 7 acceptance report.
+- **Next action:** Owner reviews Milestone 7 results, then approves Milestone 8 (per `IMPLEMENTATION_PLAN.md`).
+
+## Milestone 7 — Submission Management and PDF Uploads (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Team URL submission/update + 3 PDF uploads + real portal submission status. No GitHub verification, no mentor dashboards, no scoring, no public rankings, no new admin dashboard, no video uploads, no chunked uploads.
+
+### Files created / changed
+- `src/lib/upload/constants.ts` — PDF limit (`20_971_520` bytes), deliverable kinds/labels.
+- `src/lib/upload/storage.ts` — upload root/tmp/files dirs (`UPLOAD_DIR`), stream-to-temp with byte counting + SHA-256, atomic publish (same-volume rename), temp cleanup, safe path resolution.
+- `src/lib/upload/pdf.ts` — real PDF validation (signature `%PDF-`, EOF/startxref markers, Poppler `pdfinfo` structural parse; rejects encrypted/corrupt/truncated/invalid; returns pages). Decision documented below.
+- `src/lib/upload/submission-service.ts` — team submission status, URL validation (http/https, GitHub repo URL), upsert links, transactional file record replace (active/replaced history), authorized download lookup.
+- `src/app/api/team/submission/links/route.ts` — team-only GET/PUT links; CSRF + session + server-side period-open enforcement; server-side URL validation.
+- `src/app/api/team/submission/status/route.ts` — team-only status endpoint.
+- `src/app/api/team/files/[kind]/route.ts` — team-only PDF upload (Node route handler): CSRF, session, period-open check, stream-to-temp with size cap, PDF validation, atomic publish, DB transaction, compensation on DB failure, old-blob cleanup, orphan temp cleanup.
+- `src/app/api/files/[id]/route.ts` — authorized PDF download (team own / admin / business for business+evidence / marketing for marketing; technical denied); safe headers, no public serving.
+- `src/app/team/page.tsx` — server-side loads real team submission + period and renders client portal.
+- `src/components/participant/team-portal-client.tsx` — real DB-backed statuses, link save form, PDF upload/replace (XHR progress), download links, completeness indicator, locked/read-only when period not open.
+- `src/lib/upload/upload.test.ts` — Vitest integration/route tests (URLs, PDF validation, uploads, boundary, auth, cross-team download, replacement/history, period states, sha256/size/temp cleanup).
+- `e2e/participant-portal.spec.ts` — safe Playwright checks (public guidelines, login form, unauthenticated portal gate).
+- `.gitignore` — added `uploads/` local storage.
+- `PROGRESS.md` — this entry.
+
+### PDF validation choice (F-14 / SECURITY.md / T-04)
+- T-04 proposed `qpdf --check`, but `qpdf` is not installed in this environment; Poppler `pdfinfo` (24.02.0) is installed.
+- Implemented real structural validation in `src/lib/upload/pdf.ts`: requires `%PDF-` signature, `%%EOF` + `startxref`/`xref` markers, then runs `pdfinfo` and rejects on command/parse errors, encrypted/password-protected files (`Incorrect password` / `Encrypted: yes`), missing pages, or malformed structure. Empty files rejected before parse.
+- Verified behavior manually against valid, truncated/corrupt, and encrypted samples (pdfinfo reported errors/encryption as expected). This is a real parser-backed validation (not filename/MIME-only). Limitation: depends on `pdfinfo` binary being present in runtime image (common `poppler-utils` package).
+
+### Storage behavior
+- Files stored outside `public/` under `UPLOAD_DIR` (default `./uploads`) with `tmp/` and `files/` on same volume.
+- Upload flow: auth + CSRF + period-open server checks -> stream request body to temp file while counting bytes and computing SHA-256 -> reject oversize/empty/invalid -> validate PDF -> atomic rename temp->final (`teamId/kind/uuid.pdf`) -> DB transaction (mark previous active rows replaced, insert new active row) -> on DB failure delete newly published blob and keep previous active record/blob -> delete replaced blobs after commit -> best-effort orphan temp cleanup.
+- Previous valid file survives failed/invalid replacement; only one active file per team/kind (DB partial unique index + transaction).
+
+### DB changes
+- **None.** Reused existing `submissions` and `deliverable_files` models/migration.
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS (after removing unused imports/var) |
+| `npm test` | PASS — 8 files / 92 tests passed (includes existing suites + new upload/URL/period/auth/download tests) |
+| `npm run build` | PASS (after removing `runtime="nodejs"` exports incompatible with Next 16 cacheComponents; Node APIs still used) |
+| `npx playwright test --reporter=line` | PASS — 5/5 (2 existing + 3 new safe portal/guidelines/login/unauth-gate checks) |
+
+### Outstanding issues / deferred
+- Full browser E2E for login->upload->replace->locked-state was not automated against dev DB (would require seeding/mutation outside `kodikos_test`); covered by route/integration Vitest + safe Playwright page checks instead.
+- PDF validation uses `pdfinfo` binary (Poppler) rather than proposed `qpdf`; runtime image must include `poppler-utils` (or switch to qpdf/pdf-lib with same policy).
+- No in-process per-team upload concurrency lock (DB unique/transaction protects consistency; proposal T-02 not fully implemented).
+- GitHub verification, mentor dashboards, scoring, rankings not started.
 
 ## Milestone 6 — Participant Portal (2026-12-04)
 
