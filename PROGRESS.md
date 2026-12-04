@@ -4,13 +4,65 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 3 (Authentication & permissions) implemented and tested locally. Submission forms/dashboards not started.
-- **Blocker:** Owner review of the Milestone 3 acceptance report.
-- **Next action:** Owner reviews Milestone 3 results, then approves Milestone 4 (Design system) / next planned milestone.
+- **Phase:** Milestone 4 (Kodikos Design System) implemented and tested locally. Submission forms/dashboards/auth changes/scoring/GitHub not started.
+- **Blocker:** Owner review of the Milestone 4 acceptance report.
+- **Next action:** Owner reviews Milestone 4 results, then approves Milestone 5 (per `IMPLEMENTATION_PLAN.md`).
+
+## Milestone 4 — Kodikos Design System (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Shared design system / reusable UI foundation only. No participant submission forms, CSV import, mentor/admin dashboards, auth changes, scoring, or GitHub integration.
+
+### Files created / changed
+- `src/app/globals.css` — exact Kodikos brand tokens/CSS variables (Deep plum `#35174C`, Purple `#9741DA`, Light purple `#F5ECFB`, White `#FFFFFF`), light/dark semantic theme tokens, focus-visible outline, selection color.
+- `src/app/layout.tsx` — no-flash theme init script (`localStorage` + `prefers-color-scheme`), `suppressHydrationWarning`, `ThemeProvider`, `ToastProvider`.
+- `src/components/theme-provider.tsx` — theme preference (`system|light|dark`) with localStorage persistence, OS preference detection/reactive updates, DOM class/color-scheme sync.
+- `src/components/theme-toggle.tsx` — manual theme toggle (system/light/dark cycle), accessible label/title, hydration-safe mounted rendering.
+- `src/components/brand/kodikos-logo.tsx` — replaceable logo component (temporary coding-inspired mark + Kodikos wordmark), `purple`/`white` variants.
+- `public/brand/kodikos-logo-purple.svg`, `public/brand/kodikos-logo-white.svg`, `public/brand/README.md` — reserved official logo replacement slots/placeholders.
+- `src/components/ui/button.tsx` — existing shadcn/ui button reused (no duplication).
+- `src/components/ui/input.tsx`, `textarea.tsx`, `label.tsx` — form controls + labels/hint/error primitives.
+- `src/components/ui/select.tsx` — styled native select field.
+- `src/components/ui/card.tsx` — card primitives.
+- `src/components/ui/dialog.tsx` — Base UI dialog wrapper.
+- `src/components/ui/table.tsx` — table primitives.
+- `src/components/ui/badge.tsx` — badge variants.
+- `src/components/ui/toast.tsx` — toast provider/hook/viewport notifications.
+- `src/components/ui/navigation.tsx` — navigation bar/links primitives.
+- `src/components/ui/feedback.tsx` — loading/empty/error states.
+- `src/components/design-system-showcase.tsx` — non-product design-system showcase exercising components/theme.
+- `src/app/page.tsx` — renders showcase (keeps existing h1 text "Kodikos Submission Platform" for existing smoke test).
+
+### Theme / logo decisions
+- Dark mode keeps brand identity by using plum-tinted surfaces and brand accent (`#9741DA` ring/chart/accent) with `#F5ECFB` as primary-on-dark for readable contrast.
+- Theme default is `system` (OS preference); manual toggle cycles `system -> light -> dark`; preference stored under `kodikos-theme`.
+- No-flash script applies resolved theme class before paint.
+- Logo component is the canonical replaceable interface; public SVGs are placeholder slots for official assets.
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS (after fixing theme-provider lint rule) |
+| `npm test` | PASS — 4 files / 43 tests passed (existing Milestone 1/2/3 tests unchanged) |
+| `npm run build` | PASS — `/` static, auth/health/me routes dynamic |
+| `npx playwright test --reporter=line` | PASS — 2/2 (home page renders heading "Kodikos Submission Platform"; `/api/health` returns 200 `{"status":"ok","database":"up"}`) |
+
+### Accessibility / responsive checks (code-level + browser smoke)
+- Responsive layout classes used (mobile-first grid/flex breakpoints) in showcase and components.
+- Semantic/accessible patterns: labels for inputs, `role="alert"` for field/error states, `role="status"`/`aria-live="polite"` for loading/toasts, dialog title/description, keyboard-operable native/button/base-ui controls, visible `focus-visible` ring styles, disabled states.
+- Brand contrast handled via semantic tokens (plum/white primary in light, lavender-on-plum primary in dark, purple accents).
+- Real browser render smoke confirmed by Playwright (Chromium). No automated axe audit tool installed.
+
+### Outstanding issues / deferred
+- No real browser manual QA across devices/screen readers beyond Playwright smoke and code review.
+- Submission flows, CSV import, dashboards, scoring, GitHub integration remain out of scope.
 
 ## Milestone 3 — Authentication & permissions (2026-12-04)
 
-Status: implemented and tested locally (not committed yet at time of writing this section).
+Status: implemented, tested locally, committed (`7eae627`).
 
 ### Milestone 2 review condition (test DB safety) — VERIFIED
 - `src/test/test-db.ts` now allows destructive test setup only for the dedicated `kodikos_test` database name and refuses forbidden names (`kodikos_dev`, `kodikos_prod`, `kodikos_production`, `production`, `postgres`).
