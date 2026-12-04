@@ -4,9 +4,56 @@ Single source of truth for current state and next action. Update after every mil
 
 ## Current checkpoint
 - **Date:** 2026-12-04
-- **Phase:** Milestone 4 (Kodikos Design System) implemented and tested locally. Submission forms/dashboards/auth changes/scoring/GitHub not started.
-- **Blocker:** Owner review of the Milestone 4 acceptance report.
-- **Next action:** Owner reviews Milestone 4 results, then approves Milestone 5 (per `IMPLEMENTATION_PLAN.md`).
+- **Phase:** Milestone 5 (CSV Import & Team Management) implemented and tested locally. Participant submission portal / later milestones not started.
+- **Blocker:** Owner review of the Milestone 5 acceptance report.
+- **Next action:** Owner reviews Milestone 5 results, then approves Milestone 6 (Participant submission portal) per `IMPLEMENTATION_PLAN.md`.
+
+## Milestone 5 — CSV Import & Team Management (2026-12-04)
+
+Status: implemented and tested locally (not committed at time of writing this section).
+
+### Scope
+- Admin-only CSV import + minimal team-management area. No participant submission portal, no full admin dashboard, no scoring/GitHub features.
+
+### Files created / changed
+- `src/lib/import/csv.ts` — CSV parser (BOM, quoted fields, commas, escaped quotes), normalization (trim + remove U+200E/U+200F for codes; name key for duplicate detection), validation, grouping, preview builder (`buildImportPreview`), public preview sanitizer.
+- `src/lib/import/preview-store.ts` — in-memory preview store (TTL, admin-scoped; no DB persistence of raw CSV).
+- `src/lib/import/apply.ts` — transactional import apply (create/update teams+participants, code-rotation session invalidation, idempotent re-import, conflict guard, import_run + audit_log records).
+- `src/app/api/admin/import/preview/route.ts` — admin-only CSV upload preview endpoint (no DB mutation).
+- `src/app/api/admin/import/confirm/route.ts` — admin-only explicit confirm endpoint (applies stored preview transactionally).
+- `src/app/api/admin/import/runs/route.ts` — admin-only import history endpoint.
+- `src/app/api/admin/teams/route.ts` — admin-only team list/search endpoint.
+- `src/app/api/admin/teams/[teamId]/route.ts` — admin-only team detail + participants endpoint.
+- `src/lib/auth/server-session.ts` — server-component session lookup helper (cookies + existing session validation).
+- `src/app/admin/teams/page.tsx` — protected admin team-management page (server-side admin gate + Suspense).
+- `src/components/admin/admin-teams-manager.tsx` — admin team management UI (list/search/detail/participants/import history/preview/confirm/conflict report/reset-code).
+- `src/lib/import/csv.test.ts` — parser/normalization/grouping/conflict tests.
+- `src/lib/import/import.behavior.test.ts` — real-DB import behavior + authorization tests.
+
+### DB/schema changes
+- **None.** Reused existing Prisma models (`teams`, `participants`, `import_runs`, `audit_log`, `sessions`) and existing auth utilities.
+
+### Security / integrity notes
+- Reused existing `normalizeTeamCode()` / HMAC-SHA-256 digest flow (`TEAM_CODE_HMAC_KEY`); no plaintext team codes stored or returned by API responses.
+- Preview/confirm APIs are admin-only and CSRF-protected (same-origin/Sec-Fetch-Site). Server-side checks on every operation.
+- Raw CSV is not persisted; parsed preview is held in memory briefly (TTL) for explicit confirmation.
+- Import apply is transactional; conflict/reassignment guard prevents silent overwrite; code rotation invalidates team sessions.
+- Audit/import_run records store counts + file SHA-256 only (no plaintext codes, no unnecessary personal data).
+
+### Commands run and results
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS |
+| `npm test` | PASS — 6 files / 68 tests passed (includes existing Milestone 1-4 tests + new CSV import tests) |
+| `npm run build` | PASS — `/admin/teams` Partial Prerender; admin import/team APIs dynamic |
+| `npx playwright test --reporter=line` | PASS — 2/2 (home heading + health endpoint) |
+
+### Outstanding issues / deferred
+- Preview store is in-memory (single-instance assumption, same as rate limiter); lost on restart.
+- Admin UI is minimal team-management only (not full admin dashboard).
+- No participant submission portal, no CSV export, no staff account management UI.
+- Real organizer CSV not used in tests (synthetic fixtures only).
 
 ## Milestone 4 — Kodikos Design System (2026-12-04)
 

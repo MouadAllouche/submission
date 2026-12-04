@@ -1,0 +1,436 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { KodikosLogo } from "@/components/brand/kodikos-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NavBar, NavBarInner, NavBrand, NavLinks, NavLink, NavSpacer } from "@/components/ui/navigation";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
+
+type TeamRow = { id: string; name: string; participantCount: number; createdAt: string; updatedAt: string };
+type Participant = { id: string; registrationId: string; firstName: string; familyName: string; checkinStatusRaw: string | null; checkinAtRaw: string | null; checkinMethodRaw: string | null };
+type TeamDetail = { id: string; name: string; createdAt: string; updatedAt: string; participants: Participant[] };
+type ImportRun = { id: string; fileSha256: string; counts: Record<string, unknown>; createdAt: string; admin: { id: string; name: string; email: string } };
+
+type Preview = {
+  ok: boolean;
+  fileSha256: string;
+  totalRows: number;
+  columns: string[];
+  errors: { rowNumber: number; level: "error" | "warning"; message: string; registrationId?: string }[];
+  warnings: { rowNumber: number; level: "error" | "warning"; message: string; registrationId?: string }[];
+  teams: { teamName: string; memberCount: number; registrationIds: string[]; action: string; conflicts: string[]; warnings: string[]; existingTeamId?: string }[];
+  participants: { registrationId: string; teamName: string; action: string; conflicts: string[] }[];
+  summary: { newTeams: number; existingTeams: number; unchangedTeams: number; conflictTeams: number; newParticipants: number; unchangedParticipants: number; updatedParticipants: number; conflictParticipants: number; invalidRows: number };
+};
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, credentials: "same-origin" });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || "Request failed.");
+  }
+  return data;
+}
+
+export function AdminTeamsManager() {
+  const { notify } = useToast();
+  const [teams, setTeams] = useState<TeamRow[]>([]);
+  const [runs, setRuns] = useState<ImportRun[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<TeamDetail | null>(null);
+  const [selectedLoading, setSelectedLoading] = useState(false);
+
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [resetCodeResult, setResetCodeResult] = useState<{ teamName: string; code: string } | null>(null);
+
+  async function loadTeams(q = query) {
+    const data = await api<{ teams: TeamRow[] }>(`/api/admin/teams?q=${encodeURIComponent(q)}`);
+    setTeams(data.teams);
+  }
+
+  async function loadRuns() {
+    const data = await api<{ runs: ImportRun[] }>("/api/admin/import/runs");
+    setRuns(data.runs);
+  }
+
+  async function refresh(q = query) {
+    setError(null);
+    try {
+      await Promise.all([loadTeams(q), loadRuns()]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load admin data.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [teamsData, runsData] = await Promise.all([
+          api<{ teams: TeamRow[] }>(`/api/admin/teams?q=`),
+          api<{ runs: ImportRun[] }>("/api/admin/import/runs"),
+        ]);
+        setTeams(teamsData.teams);
+        setRuns(runsData.runs);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load admin data.");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  async function onSearch(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await loadTeams(query);
+    } catch (e) {
+      notify({ title: "Search failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    }
+  }
+
+  async function openTeam(teamId: string) {
+    setSelectedLoading(true);
+    try {
+      const data = await api<{ team: TeamDetail }>(`/api/admin/teams/${teamId}`);
+      setSelected(data.team);
+    } catch (e) {
+      notify({ title: "Could not load team", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setSelectedLoading(false);
+    }
+  }
+
+  async function resetCode(teamId: string, teamName: string) {
+    if (!confirm(`Reset the team code for "${teamName}"? Existing team sessions will be invalidated.`)) return;
+    try {
+      const data = await api<{ ok: true; teamId: string; teamCode: string }>("/api/admin/teams/reset-code", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ teamId }),
+      });
+      setResetCodeResult({ teamName, code: data.teamCode });
+      notify({ title: "Team code reset", description: "The new code is shown once. Share it securely.", variant: "success" });
+    } catch (e) {
+      notify({ title: "Reset failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    }
+  }
+
+  async function uploadPreview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!csvFile) return;
+    setPreviewLoading(true);
+    setPreview(null);
+    setPreviewId(null);
+    try {
+      const form = new FormData();
+      form.set("file", csvFile);
+      const data = await api<{ ok: true; previewId: string; preview: Preview }>("/api/admin/import/preview", {
+        method: "POST",
+        body: form,
+      });
+      setPreviewId(data.previewId);
+      setPreview(data.preview);
+      notify({ title: "Preview ready", description: "Review the changes before confirming the import." });
+    } catch (e) {
+      notify({ title: "Preview failed", description: e instanceof Error ? e.message : "Try again.", variant: "error" });
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!previewId || !preview) return;
+    if (!preview.ok) return;
+    if (!confirm("Confirm this CSV import? Changes will be applied transactionally.")) return;
+    setConfirmLoading(true);
+    try {
+      const data = await api<{ ok: true; result: Record<string, unknown> }>("/api/admin/import/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ previewId }),
+      });
+      notify({ title: "Import completed", description: `Teams/participants updated. Run: ${String((data.result as { importRunId?: string }).importRunId ?? "")}`, variant: "success" });
+      setPreview(null);
+      setPreviewId(null);
+      setCsvFile(null);
+      await Promise.all([loadTeams(query), loadRuns()]);
+      if (selected) await openTeam(selected.id);
+    } catch (e) {
+      notify({ title: "Import failed", description: e instanceof Error ? e.message : "No data was imported.", variant: "error" });
+    } finally {
+      setConfirmLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <NavBar>
+        <NavBarInner>
+          <NavBrand>
+            <KodikosLogo />
+            <span className="hidden text-sm text-muted-foreground sm:inline">Admin team management</span>
+          </NavBrand>
+          <NavLinks className="hidden md:flex">
+            <NavLink href="/admin/teams" active>Teams</NavLink>
+          </NavLinks>
+          <NavSpacer />
+          <ThemeToggle />
+        </NavBarInner>
+      </NavBar>
+
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
+        <div className="space-y-1">
+          <p className="text-sm font-medium tracking-wide text-primary uppercase">Administration</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Team management</h1>
+          <p className="text-sm text-muted-foreground">Import teams from CSV, review changes, and manage team access.</p>
+        </div>
+
+        {error ? <ErrorState title="Could not load admin data" message={error} action={<Button variant="outline" size="sm" onClick={() => void refresh()}>Retry</Button>} /> : null}
+        {loading ? <LoadingState label="Loading teams and import history…" /> : null}
+
+        {resetCodeResult ? (
+          <Card className="border-primary/20">
+            <CardHeader>
+              <CardTitle>New team code (shown once)</CardTitle>
+              <CardDescription>Share this code securely with {resetCodeResult.teamName}. It will not be shown again.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-3">
+              <code className="rounded-md bg-secondary px-3 py-2 text-sm font-semibold text-secondary-foreground">{resetCodeResult.code}</code>
+              <Button variant="outline" size="sm" onClick={() => setResetCodeResult(null)}>Dismiss</Button>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+          <Card>
+            <CardHeader>
+              <CardTitle>CSV import</CardTitle>
+              <CardDescription>Upload a CSV, review the preview, then confirm. No data is changed until confirmation.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={uploadPreview} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="grid flex-1 gap-1.5">
+                  <Label htmlFor="csv-file">CSV file</Label>
+                  <Input id="csv-file" type="file" accept=".csv,text/csv" onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)} />
+                </div>
+                <Button type="submit" disabled={!csvFile || previewLoading}>{previewLoading ? "Validating…" : "Preview import"}</Button>
+              </form>
+
+              {preview ? (
+                <div className="space-y-4 rounded-xl border border-border bg-muted/20 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={preview.ok ? "success" : "danger"}>{preview.ok ? "Ready to confirm" : "Has errors"}</Badge>
+                    <Badge variant="muted">{preview.totalRows} rows</Badge>
+                    <Badge variant="muted">SHA-256 {preview.fileSha256.slice(0, 12)}…</Badge>
+                  </div>
+
+                  <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                    <p>New teams: <span className="font-medium text-foreground">{preview.summary.newTeams}</span></p>
+                    <p>Existing/unchanged teams: <span className="font-medium text-foreground">{preview.summary.existingTeams}</span> ({preview.summary.unchangedTeams} unchanged)</p>
+                    <p>New participants: <span className="font-medium text-foreground">{preview.summary.newParticipants}</span></p>
+                    <p>Updated participants: <span className="font-medium text-foreground">{preview.summary.updatedParticipants}</span></p>
+                    <p>Unchanged participants: <span className="font-medium text-foreground">{preview.summary.unchangedParticipants}</span></p>
+                    <p>Conflicts: <span className="font-medium text-foreground">{preview.summary.conflictTeams + preview.summary.conflictParticipants}</span></p>
+                  </div>
+
+                  {preview.errors.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium text-destructive">Errors (import blocked)</p>
+                      <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">
+                        {preview.errors.slice(0, 20).map((issue, i) => (
+                          <li key={i}>{issue.rowNumber > 0 ? `Row ${issue.rowNumber}: ` : ""}{issue.message}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {preview.warnings.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium text-foreground">Warnings</p>
+                      <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                        {preview.warnings.slice(0, 20).map((issue, i) => (
+                          <li key={i}>{issue.rowNumber > 0 ? `Row ${issue.rowNumber}: ` : ""}{issue.message}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-foreground">Team preview</p>
+                    <div className="max-h-56 overflow-auto rounded-lg border border-border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Team</TableHead>
+                            <TableHead>Members</TableHead>
+                            <TableHead>Action</TableHead>
+                            <TableHead>Notes</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {preview.teams.map((t) => (
+                            <TableRow key={`${t.teamName}-${t.action}`}>
+                              <TableCell className="font-medium">{t.teamName}</TableCell>
+                              <TableCell>{t.memberCount}</TableCell>
+                              <TableCell><Badge variant={t.action === "conflict" ? "danger" : t.action === "create" ? "success" : t.action === "update" ? "warning" : "muted"}>{t.action}</Badge></TableCell>
+                              <TableCell className="text-muted-foreground">{[...t.conflicts, ...t.warnings].join(" ") || "—"}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button onClick={() => void confirmImport()} disabled={!preview.ok || confirmLoading}>
+                      {confirmLoading ? "Importing…" : "Confirm import"}
+                    </Button>
+                    <Button variant="outline" onClick={() => { setPreview(null); setPreviewId(null); }}>Clear preview</Button>
+                  </div>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Import history</CardTitle>
+              <CardDescription>Recent CSV imports (audit trail).</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {runs.length === 0 ? (
+                <EmptyState title="No imports yet" description="Import a CSV file to create teams and participants." />
+              ) : (
+                <div className="max-h-[28rem] overflow-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>When</TableHead>
+                        <TableHead>Admin</TableHead>
+                        <TableHead>Rows</TableHead>
+                        <TableHead>Result</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {runs.map((run) => {
+                        const c = run.counts as Record<string, number | string>;
+                        return (
+                          <TableRow key={run.id}>
+                            <TableCell className="text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</TableCell>
+                            <TableCell>{run.admin.name}</TableCell>
+                            <TableCell>{String(c.totalRows ?? "—")}</TableCell>
+                            <TableCell className="text-muted-foreground">+{String(c.createdTeams ?? 0)} teams, +{String(c.createdParticipants ?? 0)} people</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
+        <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Teams</CardTitle>
+              <CardDescription>Search and inspect imported teams.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={onSearch} className="flex gap-2">
+                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by team name" aria-label="Search by team name" />
+                <Button type="submit" variant="outline">Search</Button>
+              </form>
+              {teams.length === 0 && !loading ? (
+                <EmptyState title="No teams found" description="Import a CSV or adjust the search." />
+              ) : (
+                <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Team</TableHead>
+                        <TableHead>Participants</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {teams.map((team) => (
+                        <TableRow key={team.id}>
+                          <TableCell className="font-medium">{team.name}</TableCell>
+                          <TableCell>{team.participantCount}</TableCell>
+                          <TableCell>
+                            <Button size="sm" variant="outline" onClick={() => void openTeam(team.id)}>View</Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Team details</CardTitle>
+              <CardDescription>{selected ? selected.name : "Select a team to inspect participants and manage access."}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {selectedLoading ? <LoadingState label="Loading team…" /> : null}
+              {!selected && !selectedLoading ? (
+                <EmptyState title="No team selected" description="Choose a team from the list." />
+              ) : null}
+              {selected ? (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void resetCode(selected.id, selected.name)}>Reset team code</Button>
+                  </div>
+                  <div className="max-h-[24rem] overflow-auto rounded-lg border border-border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Registration ID</TableHead>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Check-in</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {selected.participants.map((p) => (
+                          <TableRow key={p.id}>
+                            <TableCell className="font-mono text-xs">{p.registrationId}</TableCell>
+                            <TableCell>{p.firstName} {p.familyName}</TableCell>
+                            <TableCell className="text-muted-foreground">
+                              <span className="block">{p.checkinStatusRaw || "—"}</span>
+                              <span className="block text-xs">{p.checkinAtRaw || ""}{p.checkinMethodRaw ? ` · ${p.checkinMethodRaw}` : ""}</span>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Check-in metadata is informational only; it does not affect submission eligibility.</p>
+                </>
+              ) : null}
+            </CardContent>
+          </Card>
+        </section>
+      </main>
+    </div>
+  );
+}
