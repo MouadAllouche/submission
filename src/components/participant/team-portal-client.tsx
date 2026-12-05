@@ -53,7 +53,7 @@ type PeriodInfo = {
 const PDF_ITEMS = [
   { kind: "marketing" as const, name: "Marketing strategy PDF", detail: `Required. PDF only. Max ${MAX_PDF_LABEL} per file.` },
   { kind: "business" as const, name: "Business document PDF", detail: `Required. PDF only. Max ${MAX_PDF_LABEL} per file.` },
-  { kind: "evidence" as const, name: "Problem-validation evidence PDF", detail: `Optional. Used by the Business mentor for the 0–5 validation score. PDF only. Max ${MAX_PDF_LABEL} per file.` },
+  { kind: "evidence" as const, name: "Problem-validation evidence PDF(optional)", detail: `Optional. Used by the Business mentor for the 0–5 validation score. PDF only. Max ${MAX_PDF_LABEL} per file.` },
 ];
 
 function statusBadgeVariant(state: PeriodInfo["state"]): "success" | "warning" | "danger" | "muted" | "secondary" {
