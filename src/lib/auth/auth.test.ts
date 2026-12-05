@@ -12,12 +12,6 @@ import {
   createSession,
   getSessionByToken,
 } from "./session";
-import {
-  staffLoginEmailLimiter,
-  staffLoginIpLimiter,
-  teamLoginDigestLimiter,
-  teamLoginIpLimiter,
-} from "./rate-limit";
 import { POST as teamLogin } from "@/app/api/auth/team-login/route";
 import { POST as staffLogin } from "@/app/api/auth/staff-login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
@@ -81,10 +75,6 @@ async function createStaff(email: string, password: string, role: "admin" | "bus
 beforeEach(async () => {
   process.env.TEAM_CODE_HMAC_KEY = "test-team-code-hmac-key";
   process.env.SESSION_SECRET = "test-session-secret";
-  teamLoginIpLimiter.clear();
-  teamLoginDigestLimiter.clear();
-  staffLoginIpLimiter.clear();
-  staffLoginEmailLimiter.clear();
   await assertSafeDatabaseConnection(async (sql) => prisma.$queryRawUnsafe(sql));
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "audit_log", "import_runs", "github_deliveries", "github_checks", "scores", "ranking_publication", "submission_period", "deliverable_files", "submissions", "sessions", "participants", "teams", "staff_users" RESTART IDENTITY CASCADE',
@@ -182,10 +172,10 @@ describe("team login", () => {
     expect(await missing.json()).toEqual(await invalid.json());
   });
 
-  it("rate limits repeated team login attempts", async () => {
+  it("does not return 429 for repeated team login attempts (no application rate limiting)", async () => {
     await createTeamWithCode("ABCD-EFGH");
-    let lastStatus = 200;
-    for (let i = 0; i < 11; i++) {
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) {
       const res = await teamLogin(
         jsonRequest(
           "http://localhost:3000/api/auth/team-login",
@@ -193,9 +183,20 @@ describe("team login", () => {
           { ip: "203.0.113.10" },
         ),
       );
-      lastStatus = res.status;
+      statuses.push(res.status);
     }
-    expect(lastStatus).toBe(429);
+    expect(statuses).not.toContain(429);
+    expect(statuses.every((status) => status === 401)).toBe(true);
+
+    // A valid login from the same client still succeeds after failed attempts.
+    const ok = await teamLogin(
+      jsonRequest(
+        "http://localhost:3000/api/auth/team-login",
+        { code: "ABCD-EFGH" },
+        { ip: "203.0.113.10" },
+      ),
+    );
+    expect(ok.status).toBe(200);
   });
 });
 
@@ -253,10 +254,10 @@ describe("staff login and password hashing", () => {
     expect(res.status).toBe(401);
   });
 
-  it("rate limits staff login attempts", async () => {
+  it("does not return 429 for repeated staff login attempts (no application rate limiting)", async () => {
     await createStaff("admin@example.test", "Password123!", "admin");
-    let lastStatus = 200;
-    for (let i = 0; i < 11; i++) {
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) {
       const res = await staffLogin(
         jsonRequest(
           "http://localhost:3000/api/auth/staff-login",
@@ -264,9 +265,20 @@ describe("staff login and password hashing", () => {
           { ip: "203.0.113.30" },
         ),
       );
-      lastStatus = res.status;
+      statuses.push(res.status);
     }
-    expect(lastStatus).toBe(429);
+    expect(statuses).not.toContain(429);
+    expect(statuses.every((status) => status === 401)).toBe(true);
+
+    // Valid credentials still succeed after failed attempts.
+    const ok = await staffLogin(
+      jsonRequest(
+        "http://localhost:3000/api/auth/staff-login",
+        { email: "admin@example.test", password: "Password123!" },
+        { ip: "203.0.113.30" },
+      ),
+    );
+    expect(ok.status).toBe(200);
   });
 });
 

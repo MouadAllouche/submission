@@ -46,8 +46,16 @@ function githubStatusBadge(status: string | null | undefined) {
 
 function submissionAvailability(item: MentorTeamListItem, role: MentorRole) {
   if (role === "business") {
-    const n = [item.businessFile, item.evidenceFile].filter(Boolean).length;
-    return <Badge variant={n === 2 ? "success" : n > 0 ? "warning" : "muted"}>{n}/2 documents</Badge>;
+    return (
+      <div className="flex flex-wrap gap-1">
+        <Badge variant={item.businessFile ? "success" : "muted"}>
+          {item.businessFile ? "Business document submitted" : "Business document not submitted"}
+        </Badge>
+        <Badge variant={item.evidenceFile ? "success" : "secondary"}>
+          {item.evidenceFile ? "Evidence submitted" : "Evidence optional"}
+        </Badge>
+      </div>
+    );
   }
   if (role === "marketing") {
     const n = [item.designUrl, item.marketingFile].filter(Boolean).length;
@@ -166,7 +174,7 @@ export function MentorTeamDetailView({ role, item, scores }: { role: MentorRole;
   );
 }
 
-function FileCard({ title, description, file }: { title: string; description: string; file: { id: string; originalFilename: string; sizeBytes: number; uploadedAt: string } | null | undefined }) {
+function FileCard({ title, description, file, optional = false }: { title: string; description: string; file: { id: string; originalFilename: string; sizeBytes: number; uploadedAt: string } | null | undefined; optional?: boolean }) {
   return (
     <Card>
       <CardHeader>
@@ -183,7 +191,10 @@ function FileCard({ title, description, file }: { title: string; description: st
             <a className="inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">Download PDF</a>
           </>
         ) : (
-          <p className="text-muted-foreground"><Badge variant="muted">Not submitted</Badge></p>
+          <p className="text-muted-foreground">
+            <Badge variant="muted">Not submitted</Badge>
+            {optional ? <span className="ml-2 text-xs">Optional</span> : null}
+          </p>
         )}
       </CardContent>
     </Card>
@@ -193,8 +204,8 @@ function FileCard({ title, description, file }: { title: string; description: st
 function BusinessDetail({ item }: { item: MentorTeamDetail }) {
   return (
     <div className="grid gap-6 md:grid-cols-2">
-      <FileCard title="Business document" description="Business document PDF submitted by the team." file={item.businessFile} />
-      <FileCard title="Problem-validation evidence" description="Evidence PDF used to assess whether the problem actually exists (separate from the business document)." file={item.evidenceFile} />
+      <FileCard title="Business document" description="Required. Business document PDF submitted by the team." file={item.businessFile} />
+      <FileCard title="Problem-validation evidence" description="Optional. Evidence PDF used to assess whether the problem actually exists (separate from the business document)." file={item.evidenceFile} optional />
     </div>
   );
 }

@@ -17,9 +17,13 @@ type TeamRow = { id: string; name: string; participantCount: number; createdAt: 
 type Participant = { id: string; registrationId: string; firstName: string; familyName: string; checkinStatusRaw: string | null; checkinAtRaw: string | null; checkinMethodRaw: string | null };
 type GithubCheck = { id: string; status: string; initialSha: string | null; finalSha: string | null; pushedAtSeen: string | null; details: Record<string, unknown> | null; checkedAt: string };
 type ScoreRow = { criterion: "business"|"validation"|"marketing"|"technical"; points: number; comment: string | null; evaluatorId: string; evaluatorRole: string; updatedAt: string };
+type SubmissionFile = { id: string; originalFilename: string; sizeBytes: number; sha256: string; uploadedAt: string } | null;
+type Completeness = { complete: boolean; mandatoryDone: number; mandatoryTotal: number; evidenceSubmitted: boolean };
 type TeamDetail = {
   id: string; name: string; createdAt: string; updatedAt: string; participants: Participant[];
   scoreBreakdown?: { scores: Record<ScoreRow["criterion"], ScoreRow | null>; total: number; maxTotal: number } | null;
+  deliverableFiles?: { marketing: SubmissionFile; business: SubmissionFile; evidence: SubmissionFile };
+  completeness?: Completeness;
   submission?: { githubUrl: string | null; designUrl: string | null; updatedAt: string } | null;
   github?: { githubUrl: string | null; repo: { owner: string; repo: string; canonicalUrl: string } | null; installationUrl: string | null; latest: GithubCheck | null; history: GithubCheck[] } | null;
 };
@@ -484,6 +488,35 @@ export function AdminTeamsManager() {
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void resetCode(selected.id, selected.name)}>Reset team code</Button>
                     <Button size="sm" variant="outline" disabled={githubBusy} onClick={() => void reverifyGithub(selected.id)}>Re-verify GitHub</Button>
+                  </div>
+
+                  <div className="space-y-3 rounded-lg border border-border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-foreground">Submission completeness</p>
+                      <Badge variant={selected.completeness?.complete ? "success" : "danger"}>
+                        {selected.completeness?.complete ? "Fully submitted" : "Incomplete"}
+                      </Badge>
+                    </div>
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      Mandatory deliverables: {selected.completeness?.mandatoryDone ?? 0} of {selected.completeness?.mandatoryTotal ?? 4}. The problem-validation evidence PDF is optional.
+                    </p>
+                    <ul className="divide-y divide-border rounded-md border border-border">
+                      {[
+                        { label: "GitHub repository URL", done: !!selected.submission?.githubUrl, optional: false },
+                        { label: "Design system + UI/UX URL", done: !!selected.submission?.designUrl, optional: false },
+                        { label: "Marketing strategy PDF", done: !!selected.deliverableFiles?.marketing, optional: false },
+                        { label: "Business document PDF", done: !!selected.deliverableFiles?.business, optional: false },
+                        { label: "Problem-validation evidence PDF", done: !!selected.deliverableFiles?.evidence, optional: true },
+                      ].map((item) => (
+                        <li key={item.label} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                          <span className="text-[0.8125rem] text-muted-foreground">
+                            {item.label}
+                            {item.optional ? <span className="ml-1.5 text-xs text-muted-foreground">(optional)</span> : null}
+                          </span>
+                          <Badge variant={item.done ? "success" : "muted"}>{item.done ? "Submitted" : "Not submitted"}</Badge>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
                   <div className="space-y-3 rounded-lg border border-border p-4">

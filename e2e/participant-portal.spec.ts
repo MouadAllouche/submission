@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("guidelines page is public and shows deliverables", async ({ page }) => {
   await page.goto("/guidelines");
   await expect(page.getByRole("heading", { name: "Submission guidelines" })).toBeVisible();
-  await expect(page.getByText("Required deliverables (exactly 5)")).toBeVisible();
+  await expect(page.getByText("Required deliverables (4 mandatory + 1 optional)")).toBeVisible();
   await expect(page.getByRole("heading", { name: "4. Problem-validation evidence" })).toBeVisible();
   await expect(page.getByText("20 MiB").first()).toBeVisible();
 });

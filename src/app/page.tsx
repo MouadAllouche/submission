@@ -11,7 +11,7 @@ const deliverables = [
   "Design system + UI/UX URL",
   "Marketing strategy PDF",
   "Business document PDF",
-  "Problem-validation evidence PDF",
+  "Problem-validation evidence PDF (optional)",
 ];
 
 const steps = [
@@ -72,7 +72,7 @@ export default function Home() {
             <CardHeader className="flex-row items-baseline justify-between gap-4 border-b border-border pb-4">
               <div className="space-y-1.5">
                 <CardTitle>What to prepare</CardTitle>
-                <CardDescription>Each team submits exactly 5 deliverables.</CardDescription>
+                <CardDescription>Each team submits four mandatory deliverables; the evidence PDF is optional.</CardDescription>
               </div>
               <span className="font-mono text-xs text-muted-foreground tabular">05</span>
             </CardHeader>

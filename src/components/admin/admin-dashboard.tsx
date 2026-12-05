@@ -194,7 +194,7 @@ export function AdminDashboard() {
               <div className="bg-card p-5">
                 <p className="text-sm text-muted-foreground">Submissions</p>
                 <p className="mt-2 font-mono text-3xl font-medium tracking-[-0.02em] text-foreground tabular">{overview.submissions.fullySubmitted} / {overview.totalTeams}</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">Fully submitted (2 links + 3 PDFs). Any activity: {overview.submissions.any}.</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Fully submitted (2 links + 2 mandatory PDFs; evidence optional). Any activity: {overview.submissions.any}.</p>
               </div>
               <div className="bg-card p-5">
                 <p className="text-sm text-muted-foreground">Submission period</p>

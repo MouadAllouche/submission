@@ -67,7 +67,7 @@ export default function GuidelinesPage() {
             <p>Keep your team code private. The platform does not reveal whether a code exists through error messages.</p>
           </Section>
 
-          <Section title="2. Required deliverables (exactly 5)" description="All five are required for a complete submission.">
+          <Section title="2. Required deliverables (4 mandatory + 1 optional)" description="Four deliverables are mandatory for a complete submission. The problem-validation evidence PDF is optional.">
             <div className="overflow-x-auto rounded-md border border-border">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -79,26 +79,26 @@ export default function GuidelinesPage() {
                   </tr>
                 </thead>
                 <tbody className="[&_td]:px-3 [&_td]:py-2.5 [&_tr]:border-b [&_tr]:border-border [&_tr:last-child]:border-0">
-                  <tr><td className="font-mono text-xs text-muted-foreground">1</td><td className="font-medium text-foreground">GitHub repository URL</td><td>Link</td><td>Use a valid <InlineCode>https://github.com/owner/repo</InlineCode> URL.</td></tr>
-                  <tr><td className="font-mono text-xs text-muted-foreground">2</td><td className="font-medium text-foreground">Design system + UI/UX URL</td><td>Link</td><td>Use a valid <InlineCode>http(s)</InlineCode> URL.</td></tr>
-                  <tr><td className="font-mono text-xs text-muted-foreground">3</td><td className="font-medium text-foreground">Marketing strategy</td><td>PDF</td><td>PDF only, max 20 MiB.</td></tr>
-                  <tr><td className="font-mono text-xs text-muted-foreground">4</td><td className="font-medium text-foreground">Business document</td><td>PDF</td><td>PDF only, max 20 MiB.</td></tr>
-                  <tr><td className="font-mono text-xs text-muted-foreground">5</td><td className="font-medium text-foreground">Problem-validation evidence</td><td>PDF</td><td>Required and separate from the business document. PDF only, max 20 MiB.</td></tr>
+                  <tr><td className="font-mono text-xs text-muted-foreground">1</td><td className="font-medium text-foreground">GitHub repository URL</td><td>Link</td><td>Required. Use a valid <InlineCode>https://github.com/owner/repo</InlineCode> URL.</td></tr>
+                  <tr><td className="font-mono text-xs text-muted-foreground">2</td><td className="font-medium text-foreground">Design system + UI/UX URL</td><td>Link</td><td>Required. Use a valid <InlineCode>http(s)</InlineCode> URL.</td></tr>
+                  <tr><td className="font-mono text-xs text-muted-foreground">3</td><td className="font-medium text-foreground">Marketing strategy</td><td>PDF</td><td>Required. PDF only, max 20 MiB.</td></tr>
+                  <tr><td className="font-mono text-xs text-muted-foreground">4</td><td className="font-medium text-foreground">Business document</td><td>PDF</td><td>Required. PDF only, max 20 MiB.</td></tr>
+                  <tr><td className="font-mono text-xs text-muted-foreground">5</td><td className="font-medium text-foreground">Problem-validation evidence</td><td>PDF</td><td>Optional and separate from the business document. PDF only, max 20 MiB.</td></tr>
                 </tbody>
               </table>
             </div>
-            <p>Only these deliverables are accepted. A team may save an incomplete submission while the period is open, but incomplete submissions are flagged to staff.</p>
+            <p>Only these deliverables are accepted. A team may save an incomplete submission while the period is open, but incomplete submissions (missing a mandatory deliverable) are flagged to staff.</p>
           </Section>
 
           <Section title="3. PDF rules" description="Limits and validation.">
             <p><strong className="font-medium text-foreground">Format:</strong> PDF only. A file that is not a valid PDF is rejected even if it is named <InlineCode>.pdf</InlineCode>.</p>
-            <p><strong className="font-medium text-foreground">Size:</strong> Maximum <strong className="font-medium text-foreground">20 MiB</strong> (20,971,520 bytes) <strong className="font-medium text-foreground">per PDF</strong>, applied independently to each of the three PDFs. There is no aggregate limit. Files larger than 20 MiB are rejected.</p>
+            <p><strong className="font-medium text-foreground">Size:</strong> Maximum <strong className="font-medium text-foreground">20 MiB</strong> (20,971,520 bytes) <strong className="font-medium text-foreground">per PDF</strong>, applied independently to each PDF (including the optional evidence PDF). There is no aggregate limit. Files larger than 20 MiB are rejected.</p>
             <p><strong className="font-medium text-foreground">Upload:</strong> one authenticated upload per file. Chunked or resumable uploads are not supported.</p>
             <p><strong className="font-medium text-foreground">Replacement:</strong> while the period is open, a PDF can be replaced. A failed or interrupted upload must leave the previous valid file untouched.</p>
           </Section>
 
           <Section title="4. Problem-validation evidence" description="What the evidence PDF should contain.">
-            <p>The evidence PDF demonstrates that the problem your team solves actually exists. It may include research, laws/regulations, statistics/reports, surveys, system logs, screenshots, or other credible material.</p>
+            <p>The evidence PDF is optional. It demonstrates that the problem your team solves actually exists. It may include research, laws/regulations, statistics/reports, surveys, system logs, screenshots, or other credible material.</p>
             <p><strong className="font-medium text-foreground">Video evidence:</strong> include clickable video URLs inside the evidence PDF, each with a short description of what it shows. <strong className="font-medium text-foreground">Raw video uploads are not required and not supported.</strong></p>
             <p>The evidence PDF is separate from the business document. Uploading it does not award points by itself; it is evaluated by the Business mentor for the validation score.</p>
           </Section>

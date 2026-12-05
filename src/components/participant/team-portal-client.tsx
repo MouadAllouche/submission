@@ -23,6 +23,13 @@ type FileInfo = {
   uploadedAt: string;
 } | null;
 
+type Completeness = {
+  complete: boolean;
+  mandatoryDone: number;
+  mandatoryTotal: number;
+  evidenceSubmitted: boolean;
+};
+
 type SubmissionStatus = {
   githubUrl: string | null;
   designUrl: string | null;
@@ -32,6 +39,7 @@ type SubmissionStatus = {
     business: FileInfo;
     evidence: FileInfo;
   };
+  completeness: Completeness;
 };
 
 type PeriodInfo = {
@@ -43,9 +51,9 @@ type PeriodInfo = {
 };
 
 const PDF_ITEMS = [
-  { kind: "marketing" as const, name: "Marketing strategy PDF", detail: `PDF only. Max ${MAX_PDF_LABEL} per file.` },
-  { kind: "business" as const, name: "Business document PDF", detail: `PDF only. Max ${MAX_PDF_LABEL} per file.` },
-  { kind: "evidence" as const, name: "Problem-validation evidence PDF(optional)", detail: `Required and separate from the business document. PDF only. Max ${MAX_PDF_LABEL} per file.` },
+  { kind: "marketing" as const, name: "Marketing strategy PDF", detail: `Required. PDF only. Max ${MAX_PDF_LABEL} per file.` },
+  { kind: "business" as const, name: "Business document PDF", detail: `Required. PDF only. Max ${MAX_PDF_LABEL} per file.` },
+  { kind: "evidence" as const, name: "Problem-validation evidence PDF", detail: `Optional. Used by the Business mentor for the 0–5 validation score. PDF only. Max ${MAX_PDF_LABEL} per file.` },
 ];
 
 function statusBadgeVariant(state: PeriodInfo["state"]): "success" | "warning" | "danger" | "muted" | "secondary" {
@@ -128,25 +136,15 @@ export function TeamPortalClient({
 
   const isOpen = period.state === "open";
 
-  const completeness = useMemo(() => {
-    const items = [
-      !!status.githubUrl,
-      !!status.designUrl,
-      !!status.files.marketing,
-      !!status.files.business,
-      !!status.files.evidence,
-    ];
-    const done = items.filter(Boolean).length;
-    return { done, total: 5, complete: done === 5 };
-  }, [status]);
+  const completeness = status.completeness;
 
   const ledger = useMemo(
     () => [
-      { label: "GitHub repository URL", done: !!status.githubUrl },
-      { label: "Design system + UI/UX URL", done: !!status.designUrl },
-      { label: "Marketing strategy PDF", done: !!status.files.marketing },
-      { label: "Business document PDF", done: !!status.files.business },
-      { label: "Problem-validation evidence PDF", done: !!status.files.evidence },
+      { label: "GitHub repository URL", done: !!status.githubUrl, optional: false },
+      { label: "Design system + UI/UX URL", done: !!status.designUrl, optional: false },
+      { label: "Marketing strategy PDF", done: !!status.files.marketing, optional: false },
+      { label: "Business document PDF", done: !!status.files.business, optional: false },
+      { label: "Problem-validation evidence PDF", done: !!status.files.evidence, optional: true },
     ],
     [status],
   );
@@ -262,28 +260,31 @@ export function TeamPortalClient({
                 <div className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="font-medium text-foreground">
-                      {completeness.complete ? "All deliverables submitted" : `${completeness.done} of ${completeness.total} deliverables submitted`}
+                      {completeness.complete ? "All mandatory deliverables submitted" : `${completeness.mandatoryDone} of ${completeness.mandatoryTotal} mandatory deliverables submitted`}
                     </p>
-                    <span className="font-mono text-xs text-muted-foreground tabular">{completeness.done}/{completeness.total}</span>
+                    <span className="font-mono text-xs text-muted-foreground tabular">{completeness.mandatoryDone}/{completeness.mandatoryTotal}</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="presentation">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${(completeness.done / completeness.total) * 100}%` }} />
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${(completeness.mandatoryDone / completeness.mandatoryTotal) * 100}%` }} />
                   </div>
                 </div>
 
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {ledger.map((item) => (
-                    <li key={item.label} className="flex items-center justify-between gap-3 px-3 py-2">
-                      <span className="text-[0.8125rem] text-muted-foreground">{item.label}</span>
-                      <Badge variant={item.done ? "success" : "muted"}>{item.done ? "Submitted" : "Not submitted"}</Badge>
+                    <li key={item.label} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                      <span className="text-[0.8125rem] text-muted-foreground">
+                        {item.label}
+                        {item.optional ? <span className="ml-1.5 text-xs text-muted-foreground">(optional)</span> : null}
+                      </span>
+                      <Badge variant={item.done ? "success" : item.optional ? "secondary" : "muted"}>{item.done ? "Submitted" : "Not submitted"}</Badge>
                     </li>
                   ))}
                 </ul>
 
                 <p className="text-muted-foreground">
                   {completeness.complete
-                    ? "Your team has submitted all required items. You can replace them while the submission period is open."
-                    : "Some required deliverables are still missing. You can complete them while the submission period is open."}
+                    ? "Your team has submitted all four mandatory deliverables. The evidence PDF is optional and can still be submitted or replaced while the submission period is open."
+                    : "Some mandatory deliverables are still missing. The problem-validation evidence PDF is optional."}
                 </p>
                 {!isOpen ? (
                   <p className="text-muted-foreground">Submission editing is locked because the submission period is not open.</p>
@@ -332,7 +333,7 @@ export function TeamPortalClient({
             <Card>
               <CardHeader>
                 <CardTitle>PDF deliverables</CardTitle>
-                <CardDescription>Each PDF must be 20 MiB or less. Files are validated server-side.</CardDescription>
+                <CardDescription>Each PDF must be 20 MiB or less. The evidence PDF is optional. Files are validated server-side.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="rounded-md border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
@@ -416,7 +417,7 @@ export function TeamPortalClient({
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-muted-foreground">
             <ul className="list-disc space-y-2 pl-5">
-              <li>Save both links and upload all 3 required PDFs before the deadline.</li>
+              <li>Save both links and upload the two mandatory PDFs before the deadline. The problem-validation evidence PDF is optional.</li>
               <li>Each PDF must be valid and no larger than 20 MiB. Use clickable links inside the evidence PDF for any video evidence.</li>
               <li>You can replace links and PDFs while the submission period is open. After closing, submissions become read-only.</li>
               <li>Commits before closing are allowed; repository activity after closing may be flagged during GitHub verification.</li>

@@ -6,26 +6,12 @@ import {
   createSession,
   setSessionCookie,
 } from "@/lib/auth/session";
-import {
-  getClientIp,
-  teamLoginDigestLimiter,
-  teamLoginIpLimiter,
-} from "@/lib/auth/rate-limit";
 
 const GENERIC_AUTH_ERROR = { error: "Invalid credentials" } as const;
 
 export async function POST(request: NextRequest) {
   const csrf = enforceSameOrigin(request);
   if (csrf) return csrf;
-
-  const ip = getClientIp(request);
-  const ipLimit = teamLoginIpLimiter.check(`team-login:ip:${ip}`);
-  if (!ipLimit.ok) {
-    return NextResponse.json(
-      { error: "Too many attempts. Try again later." },
-      { status: 429 },
-    );
-  }
 
   let body: unknown;
   try {
@@ -47,13 +33,6 @@ export async function POST(request: NextRequest) {
   }
 
   const digest = digestTeamCodeInput(code);
-  const digestLimit = teamLoginDigestLimiter.check(`team-login:digest:${digest}`);
-  if (!digestLimit.ok) {
-    return NextResponse.json(
-      { error: "Too many attempts. Try again later." },
-      { status: 429 },
-    );
-  }
 
   const team = await prisma.team.findUnique({
     where: { codeDigest: digest },

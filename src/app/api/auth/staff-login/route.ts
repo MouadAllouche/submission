@@ -3,11 +3,6 @@ import { prisma } from "@/lib/db";
 import { enforceSameOrigin } from "@/lib/auth/csrf";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
-import {
-  getClientIp,
-  staffLoginEmailLimiter,
-  staffLoginIpLimiter,
-} from "@/lib/auth/rate-limit";
 
 const GENERIC_AUTH_ERROR = { error: "Invalid credentials" } as const;
 
@@ -18,15 +13,6 @@ function normalizeEmail(email: string): string {
 export async function POST(request: NextRequest) {
   const csrf = enforceSameOrigin(request);
   if (csrf) return csrf;
-
-  const ip = getClientIp(request);
-  const ipLimit = staffLoginIpLimiter.check(`staff-login:ip:${ip}`);
-  if (!ipLimit.ok) {
-    return NextResponse.json(
-      { error: "Too many attempts. Try again later." },
-      { status: 429 },
-    );
-  }
 
   let body: unknown;
   try {
@@ -47,13 +33,6 @@ export async function POST(request: NextRequest) {
   }
 
   const email = normalizeEmail(emailRaw);
-  const emailLimit = staffLoginEmailLimiter.check(`staff-login:email:${email}`);
-  if (!emailLimit.ok) {
-    return NextResponse.json(
-      { error: "Too many attempts. Try again later." },
-      { status: 429 },
-    );
-  }
 
   const user = await prisma.staffUser.findUnique({
     where: { email },

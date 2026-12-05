@@ -6,6 +6,7 @@ import { assertSafeDatabaseConnection } from "@/test/test-db";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { GET as overviewGET } from "@/app/api/admin/overview/route";
+import { GET as teamDetailGET } from "@/app/api/admin/teams/[teamId]/route";
 import { GET as periodGET, POST as periodPOST } from "@/app/api/admin/submission-period/route";
 import { GET as staffGET, POST as staffPOST } from "@/app/api/admin/staff/route";
 import { POST as resetPasswordPOST } from "@/app/api/admin/staff/reset-password/route";
@@ -189,5 +190,83 @@ describe("overview stats and evaluation overview", () => {
     expect(alpha?.total).toBe(82);
     expect(alpha?.scoredCount).toBe(4);
     expect(alpha?.business).toBe(40);
+  });
+});
+
+describe("admin dashboard submission completeness with optional evidence", () => {
+  it("counts a team as fully submitted without the optional evidence PDF", async () => {
+    const admin = await mkStaff("admin", 1);
+    const cookie = await sessionCookie(admin.id, "admin");
+
+    const full = await mkTeam("Full");
+    const missingMandatory = await mkTeam("MissingMandatory");
+    const evidenceOnly = await mkTeam("EvidenceOnly");
+
+    await prisma.submission.create({ data: { teamId: full.id, githubUrl: "https://github.com/example/full", designUrl: "https://figma.com/full" } });
+    await prisma.deliverableFile.createMany({ data: [
+      { teamId: full.id, kind: "marketing", originalFilename: "m.pdf", storageKey: "full/m", sizeBytes: 100, sha256: "a".repeat(64), mime: "application/pdf", status: "active" },
+      { teamId: full.id, kind: "business", originalFilename: "b.pdf", storageKey: "full/b", sizeBytes: 100, sha256: "b".repeat(64), mime: "application/pdf", status: "active" },
+    ]});
+
+    await prisma.submission.create({ data: { teamId: missingMandatory.id, githubUrl: "https://github.com/example/missing", designUrl: "https://figma.com/missing" } });
+    await prisma.deliverableFile.create({ data: { teamId: missingMandatory.id, kind: "marketing", originalFilename: "m.pdf", storageKey: "missing/m", sizeBytes: 100, sha256: "c".repeat(64), mime: "application/pdf", status: "active" } });
+
+    await prisma.deliverableFile.create({ data: { teamId: evidenceOnly.id, kind: "evidence", originalFilename: "e.pdf", storageKey: "evidence/e", sizeBytes: 100, sha256: "d".repeat(64), mime: "application/pdf", status: "active" } });
+
+    const res = await overviewGET(req("http://localhost/api/admin/overview", { cookie }));
+    expect(res.status).toBe(200);
+    const body = await res.json() as { overview: { totalTeams: number; submissions: { fullySubmitted: number; any: number; notSubmitted: number } } };
+
+    expect(body.overview.totalTeams).toBe(3);
+    expect(body.overview.submissions.fullySubmitted).toBe(1);
+    expect(body.overview.submissions.any).toBe(3);
+    expect(body.overview.submissions.notSubmitted).toBe(0);
+  });
+
+  it("exposes completeness in the admin team detail without requiring evidence", async () => {
+    const admin = await mkStaff("admin", 1);
+    const cookie = await sessionCookie(admin.id, "admin");
+
+    const team = await mkTeam("Detail");
+    await prisma.submission.create({ data: { teamId: team.id, githubUrl: "https://github.com/example/detail", designUrl: "https://figma.com/detail" } });
+    await prisma.deliverableFile.createMany({ data: [
+      { teamId: team.id, kind: "marketing", originalFilename: "m.pdf", storageKey: "detail/m", sizeBytes: 100, sha256: "1".repeat(64), mime: "application/pdf", status: "active" },
+      { teamId: team.id, kind: "business", originalFilename: "b.pdf", storageKey: "detail/b", sizeBytes: 100, sha256: "2".repeat(64), mime: "application/pdf", status: "active" },
+    ]});
+
+    const res = await teamDetailGET(
+      req(`http://localhost/api/admin/teams/${team.id}`, { cookie }),
+      { params: Promise.resolve({ teamId: team.id }) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      team: {
+        completeness: { complete: boolean; mandatoryDone: number; mandatoryTotal: number; evidenceSubmitted: boolean };
+        deliverableFiles: { marketing: { originalFilename: string } | null; business: { originalFilename: string } | null; evidence: unknown | null };
+      };
+    };
+    expect(body.team.completeness).toEqual({ complete: true, mandatoryDone: 4, mandatoryTotal: 4, evidenceSubmitted: false });
+    expect(body.team.deliverableFiles.marketing?.originalFilename).toBe("m.pdf");
+    expect(body.team.deliverableFiles.business?.originalFilename).toBe("b.pdf");
+    expect(body.team.deliverableFiles.evidence).toBeNull();
+  });
+
+  it("remains fully submitted when the optional evidence PDF is present", async () => {
+    const admin = await mkStaff("admin", 1);
+    const cookie = await sessionCookie(admin.id, "admin");
+
+    const team = await mkTeam("FullWithEvidence");
+    await prisma.submission.create({ data: { teamId: team.id, githubUrl: "https://github.com/example/full", designUrl: "https://figma.com/full" } });
+    await prisma.deliverableFile.createMany({ data: [
+      { teamId: team.id, kind: "marketing", originalFilename: "m.pdf", storageKey: "team/m", sizeBytes: 100, sha256: "e".repeat(64), mime: "application/pdf", status: "active" },
+      { teamId: team.id, kind: "business", originalFilename: "b.pdf", storageKey: "team/b", sizeBytes: 100, sha256: "f".repeat(64), mime: "application/pdf", status: "active" },
+      { teamId: team.id, kind: "evidence", originalFilename: "e.pdf", storageKey: "team/e", sizeBytes: 100, sha256: "0".repeat(64), mime: "application/pdf", status: "active" },
+    ]});
+
+    const res = await overviewGET(req("http://localhost/api/admin/overview", { cookie }));
+    expect(res.status).toBe(200);
+    const body = await res.json() as { overview: { submissions: { fullySubmitted: number; any: number } } };
+    expect(body.overview.submissions.fullySubmitted).toBe(1);
+    expect(body.overview.submissions.any).toBe(1);
   });
 });

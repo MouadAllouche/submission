@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { deleteStoredFile } from "./storage";
 import type { DeliverableKind } from "./constants";
+import { computeSubmissionCompleteness, type SubmissionCompleteness } from "./completeness";
 
 export type SubmissionStatus = {
   githubUrl: string | null;
@@ -13,6 +14,7 @@ export type SubmissionStatus = {
     sha256: string;
     uploadedAt: string;
   } | null>;
+  completeness: SubmissionCompleteness;
 };
 
 export async function getTeamSubmissionStatus(teamId: string): Promise<SubmissionStatus> {
@@ -38,11 +40,15 @@ export async function getTeamSubmissionStatus(teamId: string): Promise<Submissio
     }
   }
 
+  const githubUrl = submission?.githubUrl ?? null;
+  const designUrl = submission?.designUrl ?? null;
+
   return {
-    githubUrl: submission?.githubUrl ?? null,
-    designUrl: submission?.designUrl ?? null,
+    githubUrl,
+    designUrl,
     linksUpdatedAt: submission?.updatedAt ? submission.updatedAt.toISOString() : null,
     files,
+    completeness: computeSubmissionCompleteness({ githubUrl, designUrl, files }),
   };
 }
 

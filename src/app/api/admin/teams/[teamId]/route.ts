@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireAdminSession } from "@/lib/auth/guards";
 import { parseGithubRepoUrl } from "@/lib/github/repo";
 import { getTeamScoreBreakdown } from "@/lib/scoring";
+import { getTeamSubmissionStatus } from "@/lib/upload/submission-service";
 
 export async function GET(
   request: NextRequest,
@@ -60,12 +61,17 @@ export async function GET(
   const githubUrl = team.submission?.githubUrl ?? null;
   const repo = githubUrl ? parseGithubRepoUrl(githubUrl) : null;
   const appSlug = process.env.GITHUB_APP_SLUG?.trim() || null;
-  const scoreBreakdown = await getTeamScoreBreakdown(team.id);
+  const [scoreBreakdown, submissionStatus] = await Promise.all([
+    getTeamScoreBreakdown(team.id),
+    getTeamSubmissionStatus(team.id),
+  ]);
 
   return NextResponse.json({
     team: {
       ...team,
       scoreBreakdown,
+      deliverableFiles: submissionStatus.files,
+      completeness: submissionStatus.completeness,
       github: {
         githubUrl,
         repo,

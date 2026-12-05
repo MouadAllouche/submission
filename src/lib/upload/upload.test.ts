@@ -462,3 +462,63 @@ describe("replacement safety", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("submission completeness with optional evidence", () => {
+  it("is fully submitted with the four mandatory deliverables and no evidence PDF", async () => {
+    const team = await createTeam("Alpha");
+    const session = await createSession({ type: "team", teamId: team.id });
+    await setPeriod("open");
+
+    const linkRes = await linksRoute(new NextRequest("http://localhost:3000/api/team/submission/links", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: cookie(session.token), origin: "http://localhost:3000", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ githubUrl: "https://github.com/example/repo", designUrl: "https://figma.com/file/abc" }),
+    }));
+    expect(linkRes.status).toBe(200);
+
+    for (const kind of ["marketing", "business"] as const) {
+      const res = await uploadRoute(postUpload(kind, session.token, MINIMAL_PDF, `${kind}.pdf`), { params: Promise.resolve({ kind }) });
+      expect(res.status).toBe(200);
+    }
+
+    const status = await getTeamSubmissionStatus(team.id);
+    expect(status.files.evidence).toBeNull();
+    expect(status.completeness).toEqual({ complete: true, mandatoryDone: 4, mandatoryTotal: 4, evidenceSubmitted: false });
+  });
+
+  it("accepts and replaces the optional evidence PDF without changing mandatory completion", async () => {
+    const team = await createTeam("Alpha");
+    const session = await createSession({ type: "team", teamId: team.id });
+    await setPeriod("open");
+
+    await prisma.submission.create({ data: { teamId: team.id, githubUrl: "https://github.com/example/repo", designUrl: "https://figma.com/file/abc" } });
+    for (const kind of ["marketing", "business"] as const) {
+      await uploadRoute(postUpload(kind, session.token, MINIMAL_PDF, `${kind}.pdf`), { params: Promise.resolve({ kind }) });
+    }
+
+    const v1 = await uploadRoute(postUpload("evidence", session.token, makePdfOfSize(1000), "evidence-v1.pdf"), { params: Promise.resolve({ kind: "evidence" }) });
+    expect(v1.status).toBe(200);
+    const v2 = await uploadRoute(postUpload("evidence", session.token, makePdfOfSize(1200), "evidence-v2.pdf"), { params: Promise.resolve({ kind: "evidence" }) });
+    expect(v2.status).toBe(200);
+
+    const status = await getTeamSubmissionStatus(team.id);
+    expect(status.files.evidence?.originalFilename).toBe("evidence-v2.pdf");
+    expect(status.completeness).toEqual({ complete: true, mandatoryDone: 4, mandatoryTotal: 4, evidenceSubmitted: true });
+
+    const rows = await prisma.deliverableFile.findMany({ where: { teamId: team.id, kind: "evidence" } });
+    expect(rows.filter((row) => row.status === "active")).toHaveLength(1);
+    expect(rows.filter((row) => row.status === "replaced")).toHaveLength(1);
+  });
+
+  it("is incomplete when a mandatory deliverable is missing", async () => {
+    const team = await createTeam("Alpha");
+    const session = await createSession({ type: "team", teamId: team.id });
+    await setPeriod("open");
+
+    await prisma.submission.create({ data: { teamId: team.id, githubUrl: "https://github.com/example/repo", designUrl: "https://figma.com/file/abc" } });
+    await uploadRoute(postUpload("marketing", session.token, MINIMAL_PDF, "marketing.pdf"), { params: Promise.resolve({ kind: "marketing" }) });
+
+    const status = await getTeamSubmissionStatus(team.id);
+    expect(status.completeness).toEqual({ complete: false, mandatoryDone: 3, mandatoryTotal: 4, evidenceSubmitted: false });
+  });
+});

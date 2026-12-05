@@ -3,12 +3,50 @@
 Single source of truth for current state and next action. Update after every milestone. Keep it short.
 
 ## Current checkpoint
-- **Date:** 2026-12-04
-- **Phase:** Milestone 12 (Public Rankings / Leaderboard) implemented and tested locally. No deployment/additional milestones started.
-- **Blocker:** Owner review of the Milestone 12 acceptance report.
-- **Next action:** Owner reviews Milestone 12 results and decides next step (deployment/readiness work is outside M12 scope).
+- **Date:** 2026-12-05
+- **Phase:** Optional evidence PDF + login rate-limit removal implemented and tested locally. No unrelated milestones started.
+- **Blocker:** Owner review of this change.
+- **Next action:** Owner reviews the acceptance report for the optional evidence PDF and login rate-limit removal.
 
+## Update — Optional evidence PDF & login rate-limit removal (2026-12-05)
 
+Status: implemented and tested locally, then committed locally. Scope limited to the two requested changes; no scoring limits, ranking calculations, GitHub verification, deployment, or Cloudflare configuration changed.
+
+### Deliverable rules (supersedes the prior five-required rule)
+- **Mandatory (4):** GitHub repository URL, design system + UI/UX URL, marketing strategy PDF, business document PDF.
+- **Optional (1):** Problem-validation evidence PDF.
+- A team is **Fully submitted** when all four mandatory deliverables are present, even if the evidence PDF is absent. Missing evidence never makes a team incomplete.
+- Evidence upload and replacement remain available while the submission period is open. If present, the Business mentor can access it through the existing authorized `/api/files/[id]` workflow and use it for the 0–5 validation score.
+- Scoring is unchanged: Business 50 + validation 5 + Marketing 20 + Technical 25 = 100. Uploading the evidence PDF awards no points by itself, and missing evidence awards no automatic points.
+- Admin dashboard counts "Fully submitted" as 2 links + 2 mandatory PDFs. Admin team detail shows a per-deliverable checklist with the evidence PDF marked optional and its own submitted/not-submitted indicator.
+- Participant-facing copy (home, guidelines, team portal) and mentor labels now distinguish mandatory deliverables from the optional evidence PDF.
+
+### Login rate limiting removed
+- Removed the in-process login limiters (IP, team-code digest, staff email) and deleted `src/lib/auth/rate-limit.ts`.
+- Team and staff login no longer return HTTP 429 from the removed application mechanism. Tests run 12 repeated failed attempts, receive only 401, and then confirm a valid login still succeeds.
+- Preserved: team-code HMAC verification and D-38 normalization, Argon2id password verification, generic authentication errors, session creation/expiration/revocation, CSRF and same-origin checks, role-based authorization, and secure production session cookies.
+- **Security implication (explicit):** removing application-level rate limiting reduces protection against brute-force and credential-guessing attacks. Login security is **not** unchanged in that respect. Any edge/WAF rate limiting is outside this change and is not claimed as implemented.
+
+### Files changed
+- `src/lib/upload/completeness.ts` (new single source of truth) and `src/lib/upload/completeness.test.ts` (new).
+- `src/lib/upload/submission-service.ts`, `src/app/api/admin/overview/route.ts`, `src/app/api/admin/teams/[teamId]/route.ts`.
+- `src/app/api/auth/team-login/route.ts`, `src/app/api/auth/staff-login/route.ts`; deleted `src/lib/auth/rate-limit.ts`.
+- `src/components/participant/team-portal-client.tsx`, `src/components/admin/admin-dashboard.tsx`, `src/components/admin/admin-teams-manager.tsx`, `src/components/mentor/mentor-dashboard.tsx`.
+- `src/app/page.tsx`, `src/app/guidelines/page.tsx`.
+- Tests: `src/lib/upload/upload.test.ts`, `src/lib/admin-dashboard.test.ts`, `src/lib/auth/auth.test.ts`, `e2e/participant-portal.spec.ts`.
+
+### Commands run and results
+- `npm run typecheck` — PASS.
+- `npm run lint` — PASS (0 errors; 8 pre-existing warnings only in `.agents/skills/hallmark/scripts/*`).
+- `npm test` — PASS (14 test files, 148 tests).
+- `npm run build` — PASS.
+- `npx playwright test --reporter=line` — PASS (10 tests).
+- Targeted headless browser check — PASS: home and guidelines show the mandatory/optional copy; admin login works; the admin team-management completeness panel renders with the evidence-optional label; 0 horizontal overflow and 0 console errors.
+- Database safety: tests used the dedicated `kodikos_test` database only; the existing guard verified the database name before destructive cleanup. Local test-DB table ownership was reassigned from `mouad` to `kodikos_app` so Prisma migrations could run; development data was not touched.
+
+### Known limitations
+- No application-level login brute-force mitigation remains (intentional per request); external edge/WAF controls are not part of this change and were not verified.
+- Browser coverage includes the Playwright suite plus a targeted headless check of the admin team-management completeness panel. Authenticated team and mentor screens are covered by integration tests and code review, not a full manual click-through.
 
 
 

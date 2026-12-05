@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAdminSession } from "@/lib/auth/guards";
 import { getSubmissionPeriodInfo } from "@/lib/submission-period";
+import { computeSubmissionCompleteness } from "@/lib/upload/completeness";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminSession(request);
@@ -24,11 +25,19 @@ export async function GET(request: NextRequest) {
   }
 
   let submittedAny = 0;
-  let fullySubmitted = 0; // 2 links + 3 pdfs
+  let fullySubmitted = 0; // 2 links + 2 mandatory PDFs; evidence is optional
   for (const s of submissionRows) {
     const kinds = filesByTeam.get(s.teamId) ?? new Set<string>();
     const hasAny = !!s.githubUrl || !!s.designUrl || kinds.size > 0;
-    const full = !!s.githubUrl && !!s.designUrl && kinds.has("marketing") && kinds.has("business") && kinds.has("evidence");
+    const full = computeSubmissionCompleteness({
+      githubUrl: s.githubUrl,
+      designUrl: s.designUrl,
+      files: {
+        marketing: kinds.has("marketing") ? true : null,
+        business: kinds.has("business") ? true : null,
+        evidence: kinds.has("evidence") ? true : null,
+      },
+    }).complete;
     if (hasAny) submittedAny++;
     if (full) fullySubmitted++;
   }
