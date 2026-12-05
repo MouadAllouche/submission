@@ -45,7 +45,7 @@ type PeriodInfo = {
 const PDF_ITEMS = [
   { kind: "marketing" as const, name: "Marketing strategy PDF", detail: `PDF only. Max ${MAX_PDF_LABEL} per file.` },
   { kind: "business" as const, name: "Business document PDF", detail: `PDF only. Max ${MAX_PDF_LABEL} per file.` },
-  { kind: "evidence" as const, name: "Problem-validation evidence PDF", detail: `Required and separate from the business document. PDF only. Max ${MAX_PDF_LABEL} per file.` },
+  { kind: "evidence" as const, name: "Problem-validation evidence PDF(optional)", detail: `Required and separate from the business document. PDF only. Max ${MAX_PDF_LABEL} per file.` },
 ];
 
 function statusBadgeVariant(state: PeriodInfo["state"]): "success" | "warning" | "danger" | "muted" | "secondary" {
@@ -140,6 +140,17 @@ export function TeamPortalClient({
     return { done, total: 5, complete: done === 5 };
   }, [status]);
 
+  const ledger = useMemo(
+    () => [
+      { label: "GitHub repository URL", done: !!status.githubUrl },
+      { label: "Design system + UI/UX URL", done: !!status.designUrl },
+      { label: "Marketing strategy PDF", done: !!status.files.marketing },
+      { label: "Business document PDF", done: !!status.files.business },
+      { label: "Problem-validation evidence PDF", done: !!status.files.evidence },
+    ],
+    [status],
+  );
+
   async function onSaveLinks(e: React.FormEvent) {
     e.preventDefault();
     setLinkError(null);
@@ -208,176 +219,195 @@ export function TeamPortalClient({
         </NavBarInner>
       </NavBar>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
-            <p className="text-sm font-medium tracking-wide text-primary uppercase">Participant portal</p>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{teamName}</h1>
+      <main className="page-container flex w-full flex-col gap-8 py-10">
+        <div className="flex flex-col gap-3 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-[2.2rem] leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[2.6rem]">{teamName}</h1>
             <p className="text-sm text-muted-foreground">Manage your team submission and review deliverable status.</p>
           </div>
           <Badge variant={statusBadgeVariant(period.state)}>{period.label}</Badge>
         </div>
 
-        <section className="grid gap-6 lg:grid-cols-[1fr_1fr]">
-          <Card>
-            <CardHeader>
-              <CardTitle>Submission period</CardTitle>
-              <CardDescription>Server-side status (Africa/Algiers).</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              <p className="text-muted-foreground">{period.message}</p>
-              <dl className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-border bg-muted/20 p-3">
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Opens</dt>
-                  <dd className="mt-1 font-medium text-foreground">{period.opensAtLabel}</dd>
-                </div>
-                <div className="rounded-lg border border-border bg-muted/20 p-3">
-                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Closes</dt>
-                  <dd className="mt-1 font-medium text-foreground">{period.closesAtLabel}</dd>
-                </div>
-              </dl>
-              <p className="text-xs text-muted-foreground">
-                Times shown in Africa/Algiers. Submissions are accepted only while the period is configured, activated, and open.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Submission completeness</CardTitle>
-              <CardDescription>Current team submission state.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              <div className="rounded-lg border border-border bg-muted/20 p-4">
-                <p className="font-medium text-foreground">
-                  {completeness.complete ? "All deliverables submitted" : `${completeness.done} of ${completeness.total} deliverables submitted`}
+        <section className="grid gap-6 lg:grid-cols-[0.82fr_1.18fr] lg:items-start">
+          <div className="flex flex-col gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Submission period</CardTitle>
+                <CardDescription>Server-side status (Africa/Algiers).</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm">
+                <p className="text-muted-foreground">{period.message}</p>
+                <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border">
+                  <div className="bg-card p-3">
+                    <dt className="text-xs font-medium text-muted-foreground">Opens</dt>
+                    <dd className="mt-1 font-mono text-sm font-medium text-foreground tabular">{period.opensAtLabel}</dd>
+                  </div>
+                  <div className="bg-card p-3">
+                    <dt className="text-xs font-medium text-muted-foreground">Closes</dt>
+                    <dd className="mt-1 font-mono text-sm font-medium text-foreground tabular">{period.closesAtLabel}</dd>
+                  </div>
+                </dl>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Times shown in Africa/Algiers. Submissions are accepted only while the period is configured, activated, and open.
                 </p>
-                <p className="mt-1 text-muted-foreground">
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Submission completeness</CardTitle>
+                <CardDescription>Current team submission state.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm">
+                <div className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="font-medium text-foreground">
+                      {completeness.complete ? "All deliverables submitted" : `${completeness.done} of ${completeness.total} deliverables submitted`}
+                    </p>
+                    <span className="font-mono text-xs text-muted-foreground tabular">{completeness.done}/{completeness.total}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="presentation">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${(completeness.done / completeness.total) * 100}%` }} />
+                  </div>
+                </div>
+
+                <ul className="divide-y divide-border rounded-md border border-border">
+                  {ledger.map((item) => (
+                    <li key={item.label} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span className="text-[0.8125rem] text-muted-foreground">{item.label}</span>
+                      <Badge variant={item.done ? "success" : "muted"}>{item.done ? "Submitted" : "Not submitted"}</Badge>
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="text-muted-foreground">
                   {completeness.complete
                     ? "Your team has submitted all required items. You can replace them while the submission period is open."
                     : "Some required deliverables are still missing. You can complete them while the submission period is open."}
                 </p>
-              </div>
-              {!isOpen ? (
-                <p className="text-muted-foreground">Submission editing is locked because the submission period is not open.</p>
-              ) : (
-                <p className="text-muted-foreground">The submission period is open. You can submit or replace deliverables before the deadline.</p>
-              )}
-            </CardContent>
-          </Card>
-        </section>
+                {!isOpen ? (
+                  <p className="text-muted-foreground">Submission editing is locked because the submission period is not open.</p>
+                ) : (
+                  <p className="text-muted-foreground">The submission period is open. You can submit or replace deliverables before the deadline.</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Link deliverables</CardTitle>
-            <CardDescription>GitHub repository URL and design/UI-UX URL.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <form onSubmit={onSaveLinks} className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="githubUrl">GitHub repository URL</Label>
-                  <Input id="githubUrl" name="githubUrl" type="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/owner/repo" disabled={!isOpen || savingLinks} />
-                  <p className="text-xs text-muted-foreground">
-                    Status: {status.githubUrl ? <span className="text-foreground">Submitted</span> : <span>Not submitted</span>}
-                    {status.githubUrl && status.linksUpdatedAt ? ` · Last updated: ${formatDate(status.linksUpdatedAt)}` : ""}
-                  </p>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="designUrl">Design system + UI/UX URL</Label>
-                  <Input id="designUrl" name="designUrl" type="url" value={designUrl} onChange={(e) => setDesignUrl(e.target.value)} placeholder="https://..." disabled={!isOpen || savingLinks} />
-                  <p className="text-xs text-muted-foreground">
-                    Status: {status.designUrl ? <span className="text-foreground">Submitted</span> : <span>Not submitted</span>}
-                    {status.designUrl && status.linksUpdatedAt ? ` · Last updated: ${formatDate(status.linksUpdatedAt)}` : ""}
-                  </p>
-                </div>
-              </div>
-              {linkError ? <p className="text-sm text-destructive" role="alert">{linkError}</p> : null}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={!isOpen || savingLinks}>{savingLinks ? "Saving…" : "Save links"}</Button>
-                {!isOpen ? <p className="text-sm text-muted-foreground">Links are read-only while submissions are closed.</p> : null}
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+          <div className="flex flex-col gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Link deliverables</CardTitle>
+                <CardDescription>GitHub repository URL and design/UI-UX URL.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <form onSubmit={onSaveLinks} className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="githubUrl">GitHub repository URL</Label>
+                      <Input id="githubUrl" name="githubUrl" type="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/owner/repo" disabled={!isOpen || savingLinks} />
+                      <p className="text-xs text-muted-foreground">
+                        Status: {status.githubUrl ? <span className="text-foreground">Submitted</span> : <span>Not submitted</span>}
+                        {status.githubUrl && status.linksUpdatedAt ? ` · Last updated: ${formatDate(status.linksUpdatedAt)}` : ""}
+                      </p>
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="designUrl">Design system + UI/UX URL</Label>
+                      <Input id="designUrl" name="designUrl" type="url" value={designUrl} onChange={(e) => setDesignUrl(e.target.value)} placeholder="https://..." disabled={!isOpen || savingLinks} />
+                      <p className="text-xs text-muted-foreground">
+                        Status: {status.designUrl ? <span className="text-foreground">Submitted</span> : <span>Not submitted</span>}
+                        {status.designUrl && status.linksUpdatedAt ? ` · Last updated: ${formatDate(status.linksUpdatedAt)}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  {linkError ? <p className="text-sm text-destructive" role="alert">{linkError}</p> : null}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={!isOpen || savingLinks}>{savingLinks ? "Saving…" : "Save links"}</Button>
+                    {!isOpen ? <p className="text-sm text-muted-foreground">Links are read-only while submissions are closed.</p> : null}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>PDF deliverables</CardTitle>
-            <CardDescription>Each PDF must be 20 MiB or less. Files are validated server-side.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-lg border border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-              <p><span className="font-medium text-foreground">Video evidence:</span> include clickable video URLs inside the Problem-validation evidence PDF, with a short description for each video. Raw video uploads are not required and not supported.</p>
-            </div>
-            <div className="overflow-auto rounded-lg border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Deliverable</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last updated</TableHead>
-                    <TableHead>File size</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {PDF_ITEMS.map((item) => {
-                    const file = status.files[item.kind];
-                    const busy = !!uploading[item.kind];
-                    const pct = progress[item.kind];
-                    const err = uploadErrors[item.kind];
-                    return (
-                      <TableRow key={item.kind}>
-                        <TableCell className="font-medium">
-                          <div>{item.name}</div>
-                          <div className="mt-1 text-xs font-normal text-muted-foreground">{item.detail}</div>
-                        </TableCell>
-                        <TableCell>
-                          {file ? <Badge variant="success">Submitted</Badge> : <Badge variant="muted">Not submitted</Badge>}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">{file ? formatDate(file.uploadedAt) : "—"}</TableCell>
-                        <TableCell className="text-muted-foreground">{file ? formatBytes(file.sizeBytes) : "—"}</TableCell>
-                        <TableCell>
-                          <div className="flex min-w-[220px] flex-col gap-2">
-                            {file ? (
-                              <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">
-                                Download
-                              </a>
-                            ) : null}
-                            {isOpen ? (
-                              <label className="inline-flex cursor-pointer">
-                                <span className="sr-only">Upload {item.name}</span>
-                                <input
-                                  type="file"
-                                  accept="application/pdf,.pdf"
-                                  className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted disabled:opacity-50"
-                                  disabled={busy}
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0] ?? null;
-                                    void onUpload(item.kind, f);
-                                    e.currentTarget.value = "";
-                                  }}
-                                />
-                              </label>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">Locked</span>
-                            )}
-                            {busy ? <span className="text-xs text-muted-foreground">Uploading… {pct ?? 0}%</span> : null}
-                            {err ? <span className="text-xs text-destructive" role="alert">{err}</span> : null}
-                          </div>
-                        </TableCell>
+            <Card>
+              <CardHeader>
+                <CardTitle>PDF deliverables</CardTitle>
+                <CardDescription>Each PDF must be 20 MiB or less. Files are validated server-side.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-md border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+                  <p><span className="font-medium text-foreground">Video evidence:</span> include clickable video URLs inside the Problem-validation evidence PDF, with a short description for each video. Raw video uploads are not required and not supported.</p>
+                </div>
+                <div className="overflow-auto rounded-md border border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Deliverable</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Last updated</TableHead>
+                        <TableHead>File size</TableHead>
+                        <TableHead>Action</TableHead>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Limit: 20 MiB per PDF (independent for each PDF). Previous valid files are kept if a replacement fails.
-            </p>
-          </CardContent>
-        </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {PDF_ITEMS.map((item) => {
+                        const file = status.files[item.kind];
+                        const busy = !!uploading[item.kind];
+                        const pct = progress[item.kind];
+                        const err = uploadErrors[item.kind];
+                        return (
+                          <TableRow key={item.kind}>
+                            <TableCell className="font-medium">
+                              <div>{item.name}</div>
+                              <div className="mt-1 text-xs font-normal text-muted-foreground">{item.detail}</div>
+                            </TableCell>
+                            <TableCell>
+                              {file ? <Badge variant="success">Submitted</Badge> : <Badge variant="muted">Not submitted</Badge>}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground tabular">{file ? formatDate(file.uploadedAt) : "—"}</TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground tabular">{file ? formatBytes(file.sizeBytes) : "—"}</TableCell>
+                            <TableCell>
+                              <div className="flex min-w-[220px] flex-col gap-2">
+                                {file ? (
+                                  <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">
+                                    Download
+                                  </a>
+                                ) : null}
+                                {isOpen ? (
+                                  <label className="inline-flex cursor-pointer">
+                                    <span className="sr-only">Upload {item.name}</span>
+                                    <input
+                                      type="file"
+                                      accept="application/pdf,.pdf"
+                                      className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-sm file:border file:border-input file:bg-card file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted disabled:opacity-50"
+                                      disabled={busy}
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0] ?? null;
+                                        void onUpload(item.kind, f);
+                                        e.currentTarget.value = "";
+                                      }}
+                                    />
+                                  </label>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">Locked</span>
+                                )}
+                                {busy ? <span className="text-xs text-muted-foreground">Uploading… {pct ?? 0}%</span> : null}
+                                {err ? <span className="text-xs text-destructive" role="alert">{err}</span> : null}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Limit: 20 MiB per PDF (independent for each PDF). Previous valid files are kept if a replacement fails.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </section>
 
         <Card>
           <CardHeader>

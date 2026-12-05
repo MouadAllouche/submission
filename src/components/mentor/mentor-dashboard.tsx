@@ -75,11 +75,10 @@ export function MentorDashboardShell({ role, title, description, search, childre
           </div>
         </NavBarInner>
       </NavBar>
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <div className="space-y-1">
-          <p className="text-sm font-medium tracking-wide text-primary uppercase">{roleLabel(role)}</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-          <p className="text-sm text-muted-foreground">{description}</p>
+      <main className="page-container flex w-full flex-col gap-8 py-10">
+        <div className="space-y-2 border-b border-border pb-6">
+          <h1 className="font-display text-[2.2rem] leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[2.6rem]">{title}</h1>
+          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
         </div>
         <Card>
           <CardHeader>
@@ -102,7 +101,7 @@ export function MentorDashboardShell({ role, title, description, search, childre
 export function MentorTeamTable({ role, items }: { role: MentorRole; items: MentorTeamListItem[] }) {
   if (items.length === 0) return <EmptyState title="No teams found" description="No teams match this search, or no teams have been imported yet." />;
   return (
-    <div className="overflow-auto rounded-lg border border-border">
+    <div className="overflow-auto rounded-md border border-border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -115,9 +114,9 @@ export function MentorTeamTable({ role, items }: { role: MentorRole; items: Ment
         <TableBody>
           {items.map((item) => (
             <TableRow key={item.id}>
-              <TableCell className="font-medium">{item.name}</TableCell>
+              <TableCell className="font-medium text-foreground">{item.name}</TableCell>
               <TableCell>{submissionAvailability(item, role)}</TableCell>
-              <TableCell className="text-muted-foreground">{fmtDate(item.submissionUpdatedAt)}</TableCell>
+              <TableCell className="font-mono text-xs text-muted-foreground tabular">{fmtDate(item.submissionUpdatedAt)}</TableCell>
               <TableCell><Link href={`${roleHome(role)}/${item.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">View details</Link></TableCell>
             </TableRow>
           ))}
@@ -146,12 +145,11 @@ export function MentorTeamDetailView({ role, item, scores }: { role: MentorRole;
           </div>
         </NavBarInner>
       </NavBar>
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <div className="space-y-2">
+      <main className="page-container flex w-full flex-col gap-8 py-10">
+        <div className="space-y-3 border-b border-border pb-6">
           <Link href={roleHome(role)} className="text-sm text-primary underline-offset-4 hover:underline">← Back to teams</Link>
-          <p className="text-sm font-medium tracking-wide text-primary uppercase">{roleLabel(role)}</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{item.name}</h1>
-          <p className="text-sm text-muted-foreground">Last submission update: {fmtDate(item.submissionUpdatedAt)}</p>
+          <h1 className="font-display text-[2.2rem] leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[2.6rem]">{item.name}</h1>
+          <p className="text-sm text-muted-foreground">Last submission update: <span className="font-mono text-xs tabular">{fmtDate(item.submissionUpdatedAt)}</span></p>
         </div>
 
         {role === "business" ? <BusinessDetail item={item} /> : null}
@@ -180,8 +178,8 @@ function FileCard({ title, description, file }: { title: string; description: st
           <>
             <p><span className="font-medium text-foreground">Status:</span> <Badge variant="success">Submitted</Badge></p>
             <p className="text-muted-foreground">File: {file.originalFilename}</p>
-            <p className="text-muted-foreground">Size: {fmtBytes(file.sizeBytes)}</p>
-            <p className="text-muted-foreground">Uploaded: {fmtDate(file.uploadedAt)}</p>
+            <p className="text-muted-foreground">Size: <span className="font-mono text-xs tabular">{fmtBytes(file.sizeBytes)}</span></p>
+            <p className="text-muted-foreground">Uploaded: <span className="font-mono text-xs tabular">{fmtDate(file.uploadedAt)}</span></p>
             <a className="inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">Download PDF</a>
           </>
         ) : (
@@ -237,17 +235,17 @@ function TechnicalDetail({ item }: { item: MentorTeamDetail }) {
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p><span className="font-medium text-foreground">Repository URL:</span> {item.githubUrl ? <a className="break-all text-primary underline-offset-4 hover:underline" href={item.githubUrl} target="_blank" rel="noreferrer">{item.githubUrl}</a> : <span className="text-muted-foreground">Not submitted</span>}</p>
-          <p><span className="font-medium text-foreground">Owner / repo:</span> {repo ? <span>{repo.owner} / {repo.repo}</span> : <span className="text-muted-foreground">—</span>}</p>
+          <p><span className="font-medium text-foreground">Owner / repo:</span> {repo ? <span>{repo.owner} / {repo.repo}</span> : <span className="text-muted-foreground">Not available</span>}</p>
           <p><span className="font-medium text-foreground">App installation:</span> {typeof latest?.installationId === "number" ? <span>Installation #{latest.installationId} (confirmed in last check)</span> : <span className="text-muted-foreground">Not confirmed / not installed</span>}</p>
           <p><span className="font-medium text-foreground">Verification status:</span> {githubStatusBadge(latest?.status)}</p>
-          <p><span className="font-medium text-foreground">Last verification:</span> <span className="text-muted-foreground">{fmtDate(latest?.checkedAt)}</span></p>
-          <p><span className="font-medium text-foreground">Default branch:</span> <span className="text-muted-foreground">{latest?.defaultBranch ?? "—"}</span></p>
-          <p><span className="font-medium text-foreground">Initial SHA (informational):</span> <span className="font-mono text-xs text-muted-foreground">{latest?.initialSha ?? "—"}</span></p>
-          <p><span className="font-medium text-foreground">Latest SHA seen:</span> <span className="font-mono text-xs text-muted-foreground">{latest?.finalSha ?? "—"}</span></p>
-          <div className="rounded-lg border border-border bg-muted/20 p-3">
+          <p><span className="font-medium text-foreground">Last verification:</span> <span className="font-mono text-xs text-muted-foreground tabular">{fmtDate(latest?.checkedAt)}</span></p>
+          <p><span className="font-medium text-foreground">Default branch:</span> <span className="text-muted-foreground">{latest?.defaultBranch ?? "Not available"}</span></p>
+          <p><span className="font-medium text-foreground">Initial SHA (informational):</span> <span className="font-mono text-xs text-muted-foreground">{latest?.initialSha ?? "Not available"}</span></p>
+          <p><span className="font-medium text-foreground">Latest SHA seen:</span> <span className="font-mono text-xs text-muted-foreground">{latest?.finalSha ?? "Not available"}</span></p>
+          <div className="rounded-md border border-border bg-muted/30 p-3">
             <p className="font-medium text-foreground">Verification explanation</p>
             <p className="mt-1 text-muted-foreground">{latest?.evidenceSummary ?? latest?.reason ?? "No verification has been recorded yet."}</p>
-            <p className="mt-2 text-xs text-muted-foreground">Initial-to-closing SHA changes are not violations. Only confirmed repository activity after closing is a violation. Inconclusive means evidence is missing/unavailable and is not an automatic penalty.</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">Initial-to-closing SHA changes are not violations. Only confirmed repository activity after closing is a violation. Inconclusive means evidence is missing/unavailable and is not an automatic penalty.</p>
           </div>
         </CardContent>
       </Card>
@@ -259,7 +257,7 @@ function TechnicalDetail({ item }: { item: MentorTeamDetail }) {
         </CardHeader>
         <CardContent>
           {latest?.postDeadlineActivity && latest.postDeadlineActivity.length > 0 ? (
-            <div className="overflow-auto rounded-lg border border-border">
+            <div className="overflow-auto rounded-md border border-border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -273,11 +271,11 @@ function TechnicalDetail({ item }: { item: MentorTeamDetail }) {
                 <TableBody>
                   {latest.postDeadlineActivity.map((a, idx) => (
                     <TableRow key={`${a.id}-${idx}`}>
-                      <TableCell className="text-muted-foreground">{fmtDate(a.timestamp)}</TableCell>
-                      <TableCell>{a.activityType || "—"}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">{a.ref ?? "—"}</TableCell>
-                      <TableCell className="text-muted-foreground">{a.actorLogin ?? "—"}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">{(a.before ?? "—").slice(0, 7)} → {(a.after ?? "—").slice(0, 7)}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground tabular">{fmtDate(a.timestamp)}</TableCell>
+                      <TableCell>{a.activityType || "Not available"}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{a.ref ?? "Not available"}</TableCell>
+                      <TableCell className="text-muted-foreground">{a.actorLogin ?? "Not available"}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{(a.before ?? "Not available").slice(0, 7)} → {(a.after ?? "Not available").slice(0, 7)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

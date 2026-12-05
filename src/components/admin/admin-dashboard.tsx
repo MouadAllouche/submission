@@ -177,22 +177,36 @@ export function AdminDashboard() {
         </NavBarInner>
       </NavBar>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <div className="space-y-1">
-          <p className="text-sm font-medium tracking-wide text-primary uppercase">Admin</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Dashboard overview</h1>
-          <p className="text-sm text-muted-foreground">Manage period, mentors, teams, evaluations, and GitHub review. Public leaderboard is not enabled here.</p>
+      <main className="page-container flex w-full flex-col gap-8 py-10">
+        <div className="space-y-2 border-b border-border pb-6">
+          <h1 className="font-display text-[2.2rem] leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[2.6rem]">Dashboard overview</h1>
+          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Manage period, mentors, teams, evaluations, and GitHub review. Public leaderboard is not enabled here.</p>
         </div>
 
         {error ? <ErrorState title="Could not load dashboard" message={error} /> : null}
         {loading || !overview ? <LoadingState label="Loading dashboard…" /> : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Card><CardHeader><CardDescription>Total teams</CardDescription><CardTitle>{overview.totalTeams}</CardTitle></CardHeader></Card>
-              <Card><CardHeader><CardDescription>Submissions</CardDescription><CardTitle>{overview.submissions.fullySubmitted} / {overview.totalTeams}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">Fully submitted (2 links + 3 PDFs). Any activity: {overview.submissions.any}.</CardContent></Card>
-              <Card><CardHeader><CardDescription>Submission period</CardDescription><CardTitle className="text-lg">{overview.period.state}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">{overview.period.activated ? "Activated" : "Not activated"} · {overview.period.timezone}</CardContent></Card>
-              <Card><CardHeader><CardDescription>Evaluation progress</CardDescription><CardTitle>{overview.evaluation.fullyEvaluated} / {overview.totalTeams}</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">Fully scored teams. Avg total: {overview.evaluation.averageTotal} / 100.</CardContent></Card>
-            </div>
+            <section className="grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 xl:grid-cols-4">
+              <div className="bg-card p-5">
+                <p className="text-sm text-muted-foreground">Total teams</p>
+                <p className="mt-2 font-mono text-3xl font-medium tracking-[-0.02em] text-foreground tabular">{overview.totalTeams}</p>
+              </div>
+              <div className="bg-card p-5">
+                <p className="text-sm text-muted-foreground">Submissions</p>
+                <p className="mt-2 font-mono text-3xl font-medium tracking-[-0.02em] text-foreground tabular">{overview.submissions.fullySubmitted} / {overview.totalTeams}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Fully submitted (2 links + 3 PDFs). Any activity: {overview.submissions.any}.</p>
+              </div>
+              <div className="bg-card p-5">
+                <p className="text-sm text-muted-foreground">Submission period</p>
+                <p className="mt-2 text-xl font-medium text-foreground">{overview.period.state}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">{overview.period.activated ? "Activated" : "Not activated"} · {overview.period.timezone}</p>
+              </div>
+              <div className="bg-card p-5">
+                <p className="text-sm text-muted-foreground">Evaluation progress</p>
+                <p className="mt-2 font-mono text-3xl font-medium tracking-[-0.02em] text-foreground tabular">{overview.evaluation.fullyEvaluated} / {overview.totalTeams}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Fully scored teams. Avg total: {overview.evaluation.averageTotal} / 100.</p>
+              </div>
+            </section>
 
             <Card>
               <CardHeader>
@@ -208,7 +222,7 @@ export function AdminDashboard() {
                 <Button onClick={() => void togglePublication()} disabled={publishing || !publication}>
                   {publishing ? "Saving…" : publication?.published ? "Unpublish rankings" : "Publish rankings"}
                 </Button>
-                {publication?.publishedAt ? <p className="text-sm text-muted-foreground">Published at: {new Date(publication.publishedAt).toLocaleString()}</p> : <p className="text-sm text-muted-foreground">No public ranking data is exposed until published.</p>}
+                {publication?.publishedAt ? <p className="text-sm text-muted-foreground">Published at: <span className="font-mono text-xs tabular">{new Date(publication.publishedAt).toLocaleString()}</span></p> : <p className="text-sm text-muted-foreground">No public ranking data is exposed until published.</p>}
               </CardContent>
             </Card>
 
@@ -220,7 +234,7 @@ export function AdminDashboard() {
                     <div className="space-y-1.5"><Label htmlFor="opens">Opens at (local)</Label><Input id="opens" type="datetime-local" value={periodForm.opensAt} onChange={(e) => setPeriodForm((p) => ({ ...p, opensAt: e.target.value }))} /></div>
                     <div className="space-y-1.5"><Label htmlFor="closes">Closes at (local)</Label><Input id="closes" type="datetime-local" value={periodForm.closesAt} onChange={(e) => setPeriodForm((p) => ({ ...p, closesAt: e.target.value }))} /></div>
                     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={periodForm.activated} onChange={(e) => setPeriodForm((p) => ({ ...p, activated: e.target.checked }))} /> Activated</label>
-                    <p className="text-xs text-muted-foreground">Status: {p?.state}. {p?.opensAt ? `Opens: ${new Date(p.opensAt).toLocaleString()}. ` : ""}{p?.closesAt ? `Closes: ${new Date(p.closesAt).toLocaleString()}.` : ""}</p>
+                    <p className="text-xs leading-5 text-muted-foreground">Status: {p?.state}. {p?.opensAt ? `Opens: ${new Date(p.opensAt).toLocaleString()}. ` : ""}{p?.closesAt ? `Closes: ${new Date(p.closesAt).toLocaleString()}.` : ""}</p>
                     <Button type="submit" disabled={savingPeriod}>{savingPeriod ? "Saving…" : "Save period"}</Button>
                   </form>
                 </CardContent>
@@ -228,11 +242,11 @@ export function AdminDashboard() {
 
               <Card>
                 <CardHeader><CardTitle>GitHub verification summary</CardTitle><CardDescription>Latest check status per team. Manual review/re-verify is available in Team management.</CardDescription></CardHeader>
-                <CardContent className="space-y-2 text-sm">
+                <CardContent className="space-y-1 text-sm">
                   {(["verified","pending","inconclusive","post_deadline_changes","failed","no_check"] as const).map((k) => (
-                    <div key={k} className="flex items-center justify-between"><span className="text-muted-foreground">{k.replaceAll("_", " ")}</span><Badge variant={k==="verified"?"success":k==="post_deadline_changes"||k==="failed"?"danger":k==="inconclusive"?"warning":"muted"}>{overview.github[k] ?? 0}</Badge></div>
+                    <div key={k} className="flex items-center justify-between border-b border-border/60 py-2 last:border-0"><span className="text-muted-foreground">{k.replaceAll("_", " ")}</span><Badge variant={k==="verified"?"success":k==="post_deadline_changes"||k==="failed"?"danger":k==="inconclusive"?"warning":"muted"}>{overview.github[k] ?? 0}</Badge></div>
                   ))}
-                  <div className="pt-2"><Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/admin/teams">Open team management / GitHub review</Link></div>
+                  <div className="pt-3"><Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/admin/teams">Open team management / GitHub review</Link></div>
                 </CardContent>
               </Card>
             </div>
@@ -241,16 +255,16 @@ export function AdminDashboard() {
               <CardHeader><CardTitle>Mentor / staff accounts</CardTitle><CardDescription>Create mentor accounts and reset passwords. Password hashes are never shown.</CardDescription></CardHeader>
               <CardContent className="space-y-4">
                 {tempPassword ? (
-                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
-                    <p className="font-medium text-foreground">{tempPassword.label} — temporary password (shown once)</p>
-                    <code className="mt-1 block break-all text-xs">{tempPassword.password}</code>
+                  <div className="rounded-md border border-primary/25 bg-primary/5 p-3 text-sm">
+                    <p className="font-medium text-foreground">{tempPassword.label} (temporary password, shown once)</p>
+                    <code className="mt-1 block break-all font-mono text-xs text-foreground">{tempPassword.password}</code>
                   </div>
                 ) : null}
                 <form className="grid gap-3 md:grid-cols-4" onSubmit={createStaff}>
                   <div className="space-y-1.5"><Label htmlFor="sname">Name</Label><Input id="sname" value={newStaff.name} onChange={(e)=>setNewStaff((p)=>({...p,name:e.target.value}))} /></div>
                   <div className="space-y-1.5"><Label htmlFor="semail">Email</Label><Input id="semail" type="email" value={newStaff.email} onChange={(e)=>setNewStaff((p)=>({...p,email:e.target.value}))} /></div>
                   <div className="space-y-1.5"><Label htmlFor="srole">Role</Label>
-                    <select id="srole" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={newStaff.role} onChange={(e)=>setNewStaff((p)=>({...p,role:e.target.value}))}>
+                    <select id="srole" className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring" value={newStaff.role} onChange={(e)=>setNewStaff((p)=>({...p,role:e.target.value}))}>
                       <option value="business">Business mentor</option>
                       <option value="marketing">Marketing mentor</option>
                       <option value="technical">Technical mentor</option>
@@ -258,13 +272,13 @@ export function AdminDashboard() {
                   </div>
                   <div className="flex items-end"><Button type="submit" disabled={creatingStaff} className="w-full">{creatingStaff?"Creating…":"Create account"}</Button></div>
                 </form>
-                <div className="overflow-auto rounded-lg border border-border">
+                <div className="overflow-auto rounded-md border border-border">
                   <Table>
                     <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Active</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
                     <TableBody>
                       {staff.map((s) => (
                         <TableRow key={s.id}>
-                          <TableCell className="font-medium">{s.name}</TableCell>
+                          <TableCell className="font-medium text-foreground">{s.name}</TableCell>
                           <TableCell className="text-muted-foreground">{s.email}</TableCell>
                           <TableCell>{s.role}</TableCell>
                           <TableCell>{s.active ? "Yes" : "No"}</TableCell>
@@ -281,18 +295,18 @@ export function AdminDashboard() {
               <CardHeader><CardTitle>Evaluation overview</CardTitle><CardDescription>Per-team score breakdown and totals (out of 100). Use Team management for detailed inspection/corrections.</CardDescription></CardHeader>
               <CardContent>
                 {overview.teams.length === 0 ? <EmptyState title="No teams yet" description="Import teams to see evaluation progress." /> : (
-                  <div className="overflow-auto rounded-lg border border-border">
+                  <div className="overflow-auto rounded-md border border-border">
                     <Table>
                       <TableHeader><TableRow><TableHead>Team</TableHead><TableHead>Business (50)</TableHead><TableHead>Validation (5)</TableHead><TableHead>Marketing (20)</TableHead><TableHead>Technical (25)</TableHead><TableHead>Total</TableHead><TableHead>Progress</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
                       <TableBody>
                         {overview.teams.map((t) => (
                           <TableRow key={t.id}>
-                            <TableCell className="font-medium">{t.name}</TableCell>
-                            <TableCell>{t.business ?? "—"}</TableCell>
-                            <TableCell>{t.validation ?? "—"}</TableCell>
-                            <TableCell>{t.marketing ?? "—"}</TableCell>
-                            <TableCell>{t.technical ?? "—"}</TableCell>
-                            <TableCell>{t.total} / 100</TableCell>
+                            <TableCell className="font-medium text-foreground">{t.name}</TableCell>
+                            <TableCell className="tabular">{t.business ?? "—"}</TableCell>
+                            <TableCell className="tabular">{t.validation ?? "—"}</TableCell>
+                            <TableCell className="tabular">{t.marketing ?? "—"}</TableCell>
+                            <TableCell className="tabular">{t.technical ?? "—"}</TableCell>
+                            <TableCell className="font-mono tabular">{t.total} / 100</TableCell>
                             <TableCell><Badge variant={t.scoredCount===4?"success":t.scoredCount>0?"warning":"muted"}>{t.scoredCount}/4</Badge></TableCell>
                             <TableCell><Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/admin/teams?team=${t.id}`}>Manage</Link></TableCell>
                           </TableRow>

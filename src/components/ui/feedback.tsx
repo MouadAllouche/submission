@@ -37,15 +37,15 @@ export function EmptyState({
     <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-6 py-10 text-center",
+        "flex flex-col items-start gap-2 rounded-md border border-dashed border-border bg-muted/25 px-5 py-8 text-left",
         className,
       )}
     >
-      <div className="flex size-10 items-center justify-center rounded-full bg-secondary text-primary">
-        <Inbox aria-hidden="true" className="size-5" />
+      <div className="flex items-center gap-2 text-primary">
+        <Inbox aria-hidden="true" className="size-4" />
+        <p className="text-sm font-medium text-foreground">{title}</p>
       </div>
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      {description ? <p className="max-w-sm text-sm text-muted-foreground">{description}</p> : null}
+      {description ? <p className="max-w-prose text-sm text-muted-foreground">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
@@ -67,7 +67,7 @@ export function ErrorState({
       data-slot="error-state"
       role="alert"
       className={cn(
-        "flex flex-col gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-5 py-4",
+        "flex flex-col gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-4 py-3",
         className,
       )}
     >

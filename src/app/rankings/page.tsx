@@ -49,11 +49,12 @@ export default function RankingsPage() {
         </NavBarInner>
       </NavBar>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <div className="space-y-1">
-          <p className="text-sm font-medium tracking-wide text-primary uppercase">Kodikos</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Competition rankings</h1>
-          <p className="text-sm text-muted-foreground">Official public leaderboard. Scores are shown by category and total.</p>
+      <main className="page-container flex w-full flex-col gap-8 py-12">
+        <div className="max-w-2xl space-y-3">
+          <h1 className="font-display text-[2.4rem] leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[3rem]">
+            Competition rankings
+          </h1>
+          <p className="text-base leading-7 text-muted-foreground">Official public leaderboard. Scores are shown by category and total.</p>
         </div>
 
         <Suspense fallback={<LoadingState label="Loading rankings…" />}>
@@ -67,48 +68,44 @@ export default function RankingsPage() {
 async function PublishedLeaderboard() {
   const rows = await getPublicLeaderboard();
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <CardTitle>Leaderboard</CardTitle>
-            <CardDescription>Sorted by total score (highest first). Tied totals share the same rank.</CardDescription>
-          </div>
-          <Badge variant="success">Published</Badge>
+    <Card className="overflow-hidden">
+      <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border pb-4">
+        <div className="space-y-1.5">
+          <CardTitle>Leaderboard</CardTitle>
+          <CardDescription>Sorted by total score (highest first). Tied totals share the same rank.</CardDescription>
         </div>
+        <Badge variant="success">Published</Badge>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-0 sm:p-0">
         {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No teams available yet.</p>
+          <p className="px-5 py-6 text-sm text-muted-foreground">No teams available yet.</p>
         ) : (
-          <div className="overflow-auto rounded-lg border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Rank</TableHead>
-                  <TableHead>Team</TableHead>
-                  <TableHead>Business (50)</TableHead>
-                  <TableHead>Validation (5)</TableHead>
-                  <TableHead>Marketing (20)</TableHead>
-                  <TableHead>Technical (25)</TableHead>
-                  <TableHead>Total (100)</TableHead>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Rank</TableHead>
+                <TableHead>Team</TableHead>
+                <TableHead>Business (50)</TableHead>
+                <TableHead>Validation (5)</TableHead>
+                <TableHead>Marketing (20)</TableHead>
+                <TableHead>Technical (25)</TableHead>
+                <TableHead className="pr-5 text-right">Total (100)</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={`${row.rank}-${row.teamName}`}>
+                  <TableCell className="pl-5 font-mono text-xs text-muted-foreground tabular">{row.rank}</TableCell>
+                  <TableCell className="font-medium text-foreground">{row.teamName}</TableCell>
+                  <TableCell className="tabular">{row.business}</TableCell>
+                  <TableCell className="tabular">{row.validation}</TableCell>
+                  <TableCell className="tabular">{row.marketing}</TableCell>
+                  <TableCell className="tabular">{row.technical}</TableCell>
+                  <TableCell className="pr-5 text-right font-mono font-semibold text-foreground tabular">{row.total}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={`${row.rank}-${row.teamName}`}>
-                    <TableCell className="font-medium">{row.rank}</TableCell>
-                    <TableCell className="font-medium">{row.teamName}</TableCell>
-                    <TableCell>{row.business}</TableCell>
-                    <TableCell>{row.validation}</TableCell>
-                    <TableCell>{row.marketing}</TableCell>
-                    <TableCell>{row.technical}</TableCell>
-                    <TableCell className="font-semibold">{row.total}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </CardContent>
     </Card>

@@ -21,21 +21,10 @@ type ToastContextValue = {
 
 const ToastContext = React.createContext<ToastContextValue | null>(null);
 
-function variantClasses(variant: ToastVariant = "default") {
-  switch (variant) {
-    case "success":
-      return "border-emerald-600/20 bg-card text-foreground";
-    case "error":
-      return "border-destructive/25 bg-card text-foreground";
-    default:
-      return "border-border bg-card text-foreground";
-  }
-}
-
 function accentClasses(variant: ToastVariant = "default") {
   switch (variant) {
     case "success":
-      return "bg-emerald-600";
+      return "bg-success";
     case "error":
       return "bg-destructive";
     default:
@@ -66,21 +55,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         data-slot="toast-viewport"
         aria-live="polite"
         aria-label="Notifications"
-        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[min(100%-2rem,24rem)] flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-4 z-[var(--z-toast)] flex w-[min(100%-2rem,24rem)] flex-col gap-2"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
             data-slot="toast"
             role="status"
-            className={cn(
-              "pointer-events-auto relative overflow-hidden rounded-xl border p-4 pr-10 shadow-lg",
-              variantClasses(toast.variant),
-            )}
+            className="pointer-events-auto relative overflow-hidden rounded-md border border-border bg-card p-4 pr-10 text-card-foreground shadow-lift"
           >
             <span
               aria-hidden="true"
-              className={cn("absolute top-0 left-0 h-full w-1", accentClasses(toast.variant))}
+              className={cn("absolute inset-y-0 left-0 w-1", accentClasses(toast.variant))}
             />
             <p className="text-sm font-medium text-foreground">{toast.title}</p>
             {toast.description ? (
@@ -89,7 +75,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
-              className="absolute top-3 right-3 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute top-3 right-3 inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors duration-[var(--dur-micro)] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               aria-label="Dismiss notification"
             >
               <X className="size-4" aria-hidden="true" />

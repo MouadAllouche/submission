@@ -1,13 +1,14 @@
-# Kodikos brand assets (placeholders)
+# Kodikos brand assets
 
-These files reserve the official logo replacement slots for Milestone 4 / D-29.
+The official brand mark lives at `kodikos-logo.png` (purple glyph on a
+plum-on-white tile). It is served as `/brand/kodikos-logo.png`.
 
-Replace with official assets when supplied:
-- `kodikos-logo-purple.svg` — for light backgrounds (purple/plum mark)
-- `kodikos-logo-white.svg` — for dark/plum backgrounds (white mark)
+- `kodikos-logo.png` — official mark, used by the in-app component and the
+  browser icon (`src/app/icon.png`).
+- `kodikos-logo-purple.svg` / `kodikos-logo-white.svg` — reserved placeholder
+  variants kept for future use.
 
 The in-app component `src/components/brand/kodikos-logo.tsx` is the canonical
-replaceable logo component. It currently renders a temporary coding-inspired
-mark + "kodikos" wordmark and supports `variant="purple" | "white"`.
-When official SVGs are available, update that component to use them (or render
-the SVGs directly) while keeping the same prop interface.
+logo component. It renders the PNG mark plus the "kodikos" wordmark and keeps
+the original `variant="purple" | "white"` prop interface (the variant now
+controls the wordmark colour).

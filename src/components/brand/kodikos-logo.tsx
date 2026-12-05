@@ -1,7 +1,8 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 type KodikosLogoProps = {
-  /** "purple" = plum/purple mark for light backgrounds. "white" = white mark for dark/plum backgrounds. */
+  /** "purple" = plum wordmark for light backgrounds. "white" = white wordmark for dark/plum backgrounds. */
   variant?: "purple" | "white";
   /** Show the "Kodikos" wordmark next to the mark. */
   showWordmark?: boolean;
@@ -11,15 +12,12 @@ type KodikosLogoProps = {
 };
 
 /**
- * Replaceable Kodikos brand mark.
+ * Kodikos brand mark.
  *
- * Temporary asset: a coding-inspired mark (angle brackets + slash) with the
- * Kodikos wordmark. Replace this component's internals (or swap in official
- * SVGs from /public/brand) when official logo assets are supplied.
- *
- * Official asset slots (reserved):
- * - /public/brand/kodikos-logo-purple.svg
- * - /public/brand/kodikos-logo-white.svg
+ * Renders the official logo asset (`/brand/kodikos-logo.png`) with the
+ * "kodikos" wordmark. The mark carries its own plum-on-white tile, so it reads
+ * on both light paper and dark/plum surfaces. The `variant` prop controls the
+ * wordmark colour only, keeping the original component interface.
  */
 export function KodikosLogo({
   variant = "purple",
@@ -27,9 +25,7 @@ export function KodikosLogo({
   className,
   label = "Kodikos",
 }: KodikosLogoProps) {
-  const mark = variant === "white" ? "#FFFFFF" : "#35174C";
-  const accent = variant === "white" ? "#F5ECFB" : "#9741DA";
-  const word = variant === "white" ? "#FFFFFF" : "#35174C";
+  const wordColor = variant === "white" ? "var(--brand-white)" : "var(--brand-plum)";
 
   return (
     <span
@@ -37,28 +33,20 @@ export function KodikosLogo({
       aria-label={label}
       className={cn("inline-flex items-center gap-2.5 select-none", className)}
     >
-      <svg
+      <Image
+        src="/brand/kodikos-logo.png"
+        alt=""
         aria-hidden="true"
-        viewBox="0 0 32 32"
+        width={345}
+        height={345}
+        loading="eager"
         className="size-8 shrink-0"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <rect width="32" height="32" rx="9" fill={mark} fillOpacity={variant === "white" ? 0.18 : 1} />
-        <path
-          d="M11.2 10.5 7 16l4.2 5.5M20.8 10.5 25 16l-4.2 5.5M17.8 9.5 14.2 22.5"
-          stroke={variant === "white" ? "#FFFFFF" : "#F5ECFB"}
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="16" cy="16" r="1.1" fill={accent} />
-      </svg>
+      />
       {showWordmark ? (
         <span
           aria-hidden="true"
-          className="text-lg font-semibold tracking-tight leading-none"
-          style={{ color: word }}
+          className="text-[1.15rem] font-semibold leading-none tracking-[-0.02em]"
+          style={{ color: wordColor }}
         >
           kodikos
         </span>

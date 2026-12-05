@@ -12,10 +12,10 @@ function Select({ className, children, placeholder, ...props }: SelectProps) {
       <select
         data-slot="select"
         className={cn(
-          "h-9 w-full appearance-none rounded-lg border border-input bg-transparent px-3 py-1 pr-9 text-sm text-foreground shadow-xs transition-[color,box-shadow,border-color] outline-none dark:bg-input/30",
-          "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-          "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
-          "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+          "h-10 w-full appearance-none rounded-md border border-input bg-card px-3 py-1 pr-9 text-base text-foreground transition-[color,box-shadow,border-color] duration-[var(--dur-micro)] outline-none sm:text-sm",
+          "hover:border-muted-foreground/60 focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring",
+          "aria-invalid:border-destructive aria-invalid:outline-2 aria-invalid:outline-offset-0 aria-invalid:outline-destructive/30",
+          "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55",
           className,
         )}
         {...props}

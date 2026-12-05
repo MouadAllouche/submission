@@ -2,7 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
-export const SESSION_COOKIE_NAME = "__Host-kodikos_session";
+const isProduction = process.env.NODE_ENV === "production";
+
+// `__Host-` requires the Secure attribute; browsers reject it on plain HTTP.
+// Keep the hardened name/attributes in production and use a plain dev name.
+export const SESSION_COOKIE_NAME = isProduction
+  ? "__Host-kodikos_session"
+  : "kodikos_session";
 
 export type SessionSubject =
   | { type: "team"; teamId: string }
@@ -53,7 +59,7 @@ export function sessionCookieOptions(expires: Date) {
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isProduction,
     sameSite: "lax" as const,
     path: "/",
     expires,

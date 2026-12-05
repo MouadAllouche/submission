@@ -6,7 +6,7 @@ function NavBar({ className, ...props }: React.ComponentProps<"header">) {
     <header
       data-slot="nav-bar"
       className={cn(
-        "sticky top-0 z-40 w-full border-b border-border/80 bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75",
+        "sticky top-0 z-[var(--z-sticky-nav)] w-full border-b border-border bg-background",
         className,
       )}
       {...props}
@@ -18,14 +18,14 @@ function NavBarInner({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="nav-bar-inner"
-      className={cn("mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4 sm:px-6", className)}
+      className={cn("page-container flex h-16 items-center gap-6", className)}
       {...props}
     />
   );
 }
 
 function NavBrand({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="nav-brand" className={cn("flex items-center gap-3", className)} {...props} />;
+  return <div data-slot="nav-brand" className={cn("flex min-w-0 items-center gap-3", className)} {...props} />;
 }
 
 function NavLinks({ className, ...props }: React.ComponentProps<"nav">) {
@@ -33,7 +33,7 @@ function NavLinks({ className, ...props }: React.ComponentProps<"nav">) {
     <nav
       data-slot="nav-links"
       aria-label="Primary"
-      className={cn("flex items-center gap-1", className)}
+      className={cn("flex h-full items-center gap-1", className)}
       {...props}
     />
   );
@@ -47,10 +47,11 @@ function NavLink({ className, active = false, ...props }: NavLinkProps) {
       data-slot="nav-link"
       aria-current={active ? "page" : undefined}
       className={cn(
-        "inline-flex h-8 items-center rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative inline-flex h-16 items-center px-3 text-sm font-medium transition-colors duration-[var(--dur-micro)] outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+        "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-transparent",
         active
-          ? "bg-secondary text-secondary-foreground"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          ? "text-foreground after:bg-primary"
+          : "text-muted-foreground hover:text-foreground hover:after:bg-border",
         className,
       )}
       {...props}

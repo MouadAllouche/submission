@@ -72,32 +72,39 @@ export function MentorScoreForm({ teamId, criteria, initialScores }: { teamId: s
         <CardTitle>Evaluation</CardTitle>
         <CardDescription>Enter only your assigned criteria. Scores are saved server-side and audited. Uploading evidence does not award points.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        {criteria.map((criterion) => {
-          const existing = initialScores.find((s) => s.criterion === criterion);
-          const v = values[criterion] ?? { points: "", comment: "" };
-          return (
-            <div key={criterion} className="space-y-3 rounded-lg border border-border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-medium text-foreground">{LABELS[criterion]}</p>
-                  <p className="text-xs text-muted-foreground">Max {MAX[criterion]} points.{existing ? ` Last saved: ${new Date(existing.updatedAt).toLocaleString()}` : " Not scored yet."}</p>
+      <CardContent className="p-0 sm:p-0">
+        <div className="divide-y divide-border border-t border-border">
+          {criteria.map((criterion) => {
+            const existing = initialScores.find((s) => s.criterion === criterion);
+            const v = values[criterion] ?? { points: "", comment: "" };
+            return (
+              <div key={criterion} className="space-y-3 px-5 py-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{LABELS[criterion]}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Max <span className="font-mono tabular">{MAX[criterion]}</span> points.{existing ? ` Last saved: ${new Date(existing.updatedAt).toLocaleString()}` : " Not scored yet."}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs text-muted-foreground tabular">
+                    {v.points || "0"} / {MAX[criterion]}
+                  </span>
                 </div>
+                <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`score-${criterion}`}>Points</Label>
+                    <Input id={`score-${criterion}`} type="number" min={0} max={MAX[criterion]} step={1} value={v.points} onChange={(e) => setValues((prev) => ({ ...prev, [criterion]: { ...prev[criterion]!, points: e.target.value } }))} className="font-mono tabular" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`comment-${criterion}`}>Feedback (optional)</Label>
+                    <Input id={`comment-${criterion}`} value={v.comment} onChange={(e) => setValues((prev) => ({ ...prev, [criterion]: { ...prev[criterion]!, comment: e.target.value } }))} placeholder="Short note (optional)" />
+                  </div>
+                </div>
+                <Button size="sm" onClick={() => void save(criterion)} disabled={saving === criterion}>{saving === criterion ? "Saving…" : "Save score"}</Button>
               </div>
-              <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
-                <div className="space-y-1.5">
-                  <Label htmlFor={`score-${criterion}`}>Points</Label>
-                  <Input id={`score-${criterion}`} type="number" min={0} max={MAX[criterion]} step={1} value={v.points} onChange={(e) => setValues((prev) => ({ ...prev, [criterion]: { ...prev[criterion]!, points: e.target.value } }))} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor={`comment-${criterion}`}>Feedback (optional)</Label>
-                  <Input id={`comment-${criterion}`} value={v.comment} onChange={(e) => setValues((prev) => ({ ...prev, [criterion]: { ...prev[criterion]!, comment: e.target.value } }))} placeholder="Short note (optional)" />
-                </div>
-              </div>
-              <Button size="sm" onClick={() => void save(criterion)} disabled={saving === criterion}>{saving === criterion ? "Saving…" : "Save score"}</Button>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </CardContent>
     </Card>
   );

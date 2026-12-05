@@ -31,6 +31,13 @@ const sampleRows = [
   { name: "Orbit", status: "Review", track: "Marketing", note: "Awaiting mentor score" },
 ];
 
+const swatches = [
+  { name: "Deep plum", token: "--brand-plum", hex: "#35174C" },
+  { name: "Purple", token: "--brand-purple", hex: "#9741DA" },
+  { name: "Light purple", token: "--brand-lavender", hex: "#F5ECFB" },
+  { name: "White", token: "--brand-white", hex: "#FFFFFF" },
+];
+
 export function DesignSystemShowcase() {
   const { notify } = useToast();
   const [email, setEmail] = useState("");
@@ -57,11 +64,11 @@ export function DesignSystemShowcase() {
         </NavBarInner>
       </NavBar>
 
-      <main id="components" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="grid gap-6 rounded-2xl border border-border bg-card p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr]">
+      <main id="components" className="page-container flex w-full flex-col gap-10 py-10">
+        <section className="grid gap-8 rounded-xl border border-border bg-card p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="space-y-4">
-            <p className="text-sm font-medium tracking-wide text-primary uppercase">Kodikos platform foundation</p>
-            <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            <Badge variant="outline">Kodikos platform foundation</Badge>
+            <h1 className="max-w-2xl font-display text-[2.4rem] leading-[1.05] tracking-[-0.03em] text-foreground sm:text-[3rem]">
               Kodikos Submission Platform
             </h1>
             <p className="max-w-2xl text-base leading-7 text-muted-foreground">
@@ -77,28 +84,23 @@ export function DesignSystemShowcase() {
           </div>
 
           <div className="grid gap-4">
-            <div className="rounded-xl border border-border bg-background p-5">
-              <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Logo variations</p>
+            <div className="rounded-lg border border-border bg-background p-5">
+              <p className="mb-3 text-sm font-medium text-foreground">Logo variations</p>
               <div className="flex flex-col gap-3">
-                <div className="rounded-lg border border-border bg-white p-4">
+                <div className="rounded-md border border-border bg-[var(--brand-white)] p-4">
                   <KodikosLogo variant="purple" />
                 </div>
-                <div className="rounded-lg p-4" style={{ backgroundColor: "#35174C" }}>
+                <div className="rounded-md p-4" style={{ backgroundColor: "var(--brand-plum)" }}>
                   <KodikosLogo variant="white" />
                 </div>
               </div>
             </div>
-            <div className="rounded-xl border border-border bg-background p-5">
-              <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Brand colors</p>
+            <div className="rounded-lg border border-border bg-background p-5">
+              <p className="mb-3 text-sm font-medium text-foreground">Brand colors</p>
               <div className="grid grid-cols-4 gap-2">
-                {[
-                  { name: "Deep plum", hex: "#35174C" },
-                  { name: "Purple", hex: "#9741DA" },
-                  { name: "Light purple", hex: "#F5ECFB" },
-                  { name: "White", hex: "#FFFFFF" },
-                ].map((c) => (
+                {swatches.map((c) => (
                   <div key={c.hex} className="space-y-1.5">
-                    <div className="h-12 rounded-md border border-border" style={{ backgroundColor: c.hex }} aria-label={`${c.name} swatch`} />
+                    <div className="h-12 rounded-md border border-border" style={{ backgroundColor: `var(${c.token})` }} aria-label={`${c.name} swatch`} />
                     <p className="text-[11px] leading-4 text-muted-foreground">
                       <span className="block font-medium text-foreground">{c.name}</span>
                       {c.hex}
@@ -275,7 +277,7 @@ export function DesignSystemShowcase() {
         </section>
 
         <footer className="border-t border-border pt-6 pb-2 text-sm text-muted-foreground">
-          <p>Kodikos Submission Platform — shared UI foundation. Authentication and product workflows remain unchanged.</p>
+          <p>Kodikos Submission Platform: shared UI foundation. Authentication and product workflows remain unchanged.</p>
         </footer>
       </main>
     </div>
