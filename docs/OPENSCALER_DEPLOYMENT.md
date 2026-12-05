@@ -38,14 +38,25 @@ It is intentionally conservative:
 - `scripts/bootstrap-admin.mjs` — secure initial-admin bootstrap helper (used by the installer).
 - `docs/OPENSCALER_DEPLOYMENT.md` — this runbook.
 
+## Account model
+
+| Account | Responsibility |
+|---|---|
+| `root` (or a sudo-capable operator) | Runs the installer, installs packages, manages PostgreSQL/systemd, reads/writes deployment files |
+| `kodikos` (Linux system user) | Dedicated non-login runtime account; runs `kodikos.service` and owns `/var/lib/kodikos/uploads` only |
+| `kodikos_app` (PostgreSQL role) | Least-privilege database role used by the app |
+| Kodikos admin (web account) | Application administrator created by the bootstrap helper |
+
+The app is **never** run as root. `--app-user` controls the Linux runtime service account (default: `kodikos`), not a human SSH/deployment account.
+
 ## First install (exact commands)
 
-On the OpenScaler VM, as the deployment user (e.g. `mouad`):
+On the OpenScaler VM (root is fine). Example when cloned as root:
 
 ```bash
-# 1) Clone the repository (private repo: ensure SSH key or HTTPS token is configured)
-git clone git@github.com:MouadAllouche/submission.git kodikos
-cd kodikos
+# 1) Clone the repository
+git clone https://github.com/MouadAllouche/submission.git /root/kodikos
+cd /root/kodikos
 
 # 2) Optional: inspect the plan without changing anything
 chmod +x scripts/setup-openscaler.sh
@@ -55,10 +66,12 @@ chmod +x scripts/setup-openscaler.sh
 ./scripts/setup-openscaler.sh
 ```
 
+If the repository is cloned under `/root` (not readable by the `kodikos` runtime user), the installer keeps the original clone intact and syncs a deployable working copy to `/opt/kodikos/app` (canonical runtime path). Run future updates from the original clone; the installer will re-sync the canonical copy.
+
 Useful options:
 
 ```bash
-./scripts/setup-openscaler.sh --app-user mouad
+./scripts/setup-openscaler.sh --app-user kodikos          # runtime service account (default)
 ./scripts/setup-openscaler.sh --admin-email admin@your-domain.example
 ./scripts/setup-openscaler.sh --public-hostname kodikos.example.com
 ```
@@ -66,6 +79,8 @@ Useful options:
 Notes:
 
 - `--dry-run` is read-only: it does not install packages, write `.env`, touch PostgreSQL data, change systemd, or create an admin.
+- Running as root is supported (recommended for VM provisioning). The app still runs as non-root `kodikos`.
+- `--app-user` controls the Linux runtime service account (default `kodikos`), not a human SSH account.
 - `--admin-email` defaults to `admin@kodikos.local` when omitted.
 - `--public-hostname` is only used to print the HTTPS login URL; it does not change Cloudflare.
 
@@ -132,8 +147,8 @@ Expected health response:
 ## Safe update (exact commands)
 
 ```bash
-cd /path/to/kodikos
-git fetch origin
+cd /root/kodikos   # or your source clone path
+git pull --ff-only origin main
 ./scripts/setup-openscaler.sh --update
 ```
 
@@ -146,13 +161,7 @@ Update mode:
 - Never creates/resets admin accounts.
 - If the build fails, the previous `.next` build is restored and the service is not restarted.
 
-If you need to update code manually, use a fast-forward-only pull and then rerun the installer:
-
-```bash
-cd /path/to/kodikos
-git pull --ff-only origin main
-./scripts/setup-openscaler.sh --update
-```
+If the source clone is under `/root` and the active runtime copy is `/opt/kodikos/app`, this command pulls in the source clone and then re-syncs/builds/restarts the canonical runtime copy. The original clone is not deleted.
 
 ## Backups
 

@@ -20,8 +20,9 @@ SCRIPT_NAME="$(basename -- "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly SCRIPT_DIR
-REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd -P)"
-readonly REPO_DIR
+SOURCE_REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd -P)"
+readonly SOURCE_REPO_DIR
+REPO_DIR="$SOURCE_REPO_DIR"
 
 readonly SERVICE_NAME="kodikos.service"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}"
@@ -33,7 +34,8 @@ readonly DB_HOST="127.0.0.1"
 readonly DB_PORT="5432"
 readonly UPLOAD_DIR_DEFAULT="/var/lib/kodikos/uploads"
 readonly BACKUP_DIR_DEFAULT="/var/backups/kodikos"
-readonly ENV_FILE="${KODIKOS_ENV_FILE:-$REPO_DIR/.env}"
+readonly CANONICAL_APP_DIR="/opt/kodikos/app"
+readonly DEFAULT_RUNTIME_USER="kodikos"
 readonly OS_RELEASE_FILE="${KODIKOS_OS_RELEASE_FILE:-/etc/os-release}"
 readonly MIN_FREE_KIB=$((5 * 1024 * 1024))
 readonly RECOMMENDED_FREE_KIB=$((40 * 1024 * 1024))
@@ -47,6 +49,9 @@ APP_USER=""
 APP_GROUP=""
 APP_HOME=""
 APP_PATH=""
+OPERATOR_USER=""
+APP_DIR="$SOURCE_REPO_DIR"
+ENV_FILE=""
 SERVICE_EXISTS=0
 SERVICE_IS_OURS=0
 ENV_EXISTS=0
@@ -135,16 +140,30 @@ run_as_postgres() {
   fi
 }
 
-run_as_app() {
+run_as_runtime() {
   if (( EUID == 0 )); then
     runuser -u "$APP_USER" -- env HOME="$APP_HOME" PATH="$APP_PATH" "$@"
   else
-    env HOME="$APP_HOME" PATH="$APP_PATH" "$@"
+    sudo -u "$APP_USER" -- env HOME="$APP_HOME" PATH="$APP_PATH" "$@"
   fi
 }
 
-run_as_app_in_repo() {
-  ( cd -- "$REPO_DIR" && run_as_app "$@" )
+run_as_operator() {
+  if (( EUID == 0 )); then
+    "$@"
+  elif [[ "$(id -un)" == "$OPERATOR_USER" ]]; then
+    "$@"
+  else
+    sudo -u "$OPERATOR_USER" -- "$@"
+  fi
+}
+
+run_as_operator_in_repo() {
+  ( cd -- "$REPO_DIR" && run_as_operator "$@" )
+}
+
+run_as_runtime_in_repo() {
+  ( cd -- "$REPO_DIR" && run_as_runtime "$@" )
 }
 
 mktemp_file() {
@@ -168,8 +187,12 @@ Options:
   --update                   Update an existing Kodikos installation: install
                              dependencies, generate Prisma Client, apply pending
                              migrations, rebuild, restart. Never creates an admin.
-  --app-user USER            Non-root Linux user that will own/run the app.
-                             Default: SUDO_USER, current user, or logname.
+  --app-user USER            Linux RUNTIME service account for the Next.js
+                             process and upload ownership. Default: ${DEFAULT_RUNTIME_USER}.
+                             This is NOT a human/operator account. The script may
+                             be run as root (recommended on a fresh VM) or as a
+                             sudo-capable operator; system tasks run as the
+                             operator, while the app runs as this non-root user.
   --admin-email EMAIL        Initial admin email when no admin exists.
                              Default prompt value: admin@kodikos.local
   --public-hostname HOST     Existing Cloudflare hostname used only to display
@@ -178,10 +201,14 @@ Options:
   --version                  Show script version and current commit.
 
 Examples:
+  # As root on the VM (recommended):
   chmod +x scripts/setup-openscaler.sh
   ./scripts/setup-openscaler.sh --dry-run
   ./scripts/setup-openscaler.sh
   ./scripts/setup-openscaler.sh --update
+
+  # As a non-root sudo-capable operator:
+  sudo ./scripts/setup-openscaler.sh
 
 Safety:
   * The script refuses kodikos_dev, kodikos_test, and any non-kodikos_prod DB.
@@ -293,37 +320,145 @@ detect_repo() {
   ok "Repository layout verified."
 }
 
-resolve_app_user() {
-  section "Deployment user"
-  local candidate="${APP_USER_ARG:-}"
-  if [[ -z "$candidate" && -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
-    candidate="$SUDO_USER"
-  fi
-  if [[ -z "$candidate" ]] && (( EUID != 0 )); then
-    candidate="$(id -un)"
-  fi
-  if [[ -z "$candidate" ]] && have logname; then
-    candidate="$(logname 2>/dev/null || true)"
-  fi
-  [[ -n "$candidate" && "$candidate" != "root" ]] || die "Cannot determine a non-root deployment user. Re-run as your normal user (with sudo available) or pass --app-user USER."
-  id -u "$candidate" >/dev/null 2>&1 || die "The deployment user does not exist: $candidate"
-
-  if (( EUID != 0 )) && [[ "$candidate" != "$(id -un)" ]]; then
-    die "When running without root, --app-user must be the current user ($(id -un))."
-  fi
-
-  APP_USER="$candidate"
-  APP_GROUP="$(id -gn "$APP_USER")"
-  APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
-  [[ -n "$APP_HOME" ]] || APP_HOME="/home/$APP_USER"
-  APP_PATH="$(dirname -- "$(command -v node 2>/dev/null || echo /usr/bin/node)"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-  log "Application will run as: ${APP_USER}:${APP_GROUP} (home ${APP_HOME})"
+resolve_users() {
+  section "Operator and runtime users"
 
   if (( EUID == 0 )); then
-    run_as_app test -r "$REPO_DIR/package.json" || die "User $APP_USER cannot read $REPO_DIR. Fix with: chown -R $APP_USER:$APP_GROUP $REPO_DIR"
-    run_as_app test -w "$REPO_DIR" || die "User $APP_USER cannot write $REPO_DIR. Fix with: chown -R $APP_USER:$APP_GROUP $REPO_DIR"
+    OPERATOR_USER="root"
+    log "Operator: root (system administration / install / updates)."
+  else
+    OPERATOR_USER="$(id -un)"
+    log "Operator: ${OPERATOR_USER} (sudo will be used for system changes)."
   fi
-  ok "Deployment user verified."
+
+  APP_USER="${APP_USER_ARG:-$DEFAULT_RUNTIME_USER}"
+  [[ "$APP_USER" != "root" ]] || die "The runtime service account must not be root. Use the default '${DEFAULT_RUNTIME_USER}' or another non-root system user."
+
+  if id -u "$APP_USER" >/dev/null 2>&1; then
+    APP_GROUP="$(id -gn "$APP_USER")"
+    APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
+    [[ -n "$APP_HOME" ]] || APP_HOME="/var/lib/kodikos"
+    log "Runtime service account exists: ${APP_USER}:${APP_GROUP}"
+  else
+    if (( DRY_RUN )); then
+      log "[dry-run] Would create system runtime account '${APP_USER}' (no login shell, no sudo)."
+      APP_GROUP="$APP_USER"
+      APP_HOME="/var/lib/kodikos"
+    else
+      log "Creating system runtime account '${APP_USER}' (no login shell, no sudo)..."
+      run_root useradd --system --home-dir /var/lib/kodikos --create-home --shell /usr/sbin/nologin --user-group "$APP_USER"
+      APP_GROUP="$(id -gn "$APP_USER")"
+      APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
+      [[ -n "$APP_HOME" ]] || APP_HOME="/var/lib/kodikos"
+      ok "Created runtime account: ${APP_USER}:${APP_GROUP}"
+    fi
+  fi
+
+  # Safety: never run the application as root.
+  if [[ "$APP_USER" == "root" ]]; then
+    die "Refusing to run the application as root."
+  fi
+  if id -u "$APP_USER" >/dev/null 2>&1; then
+    local app_uid
+    app_uid="$(id -u "$APP_USER")"
+    (( app_uid != 0 )) || die "Runtime account ${APP_USER} has UID 0; refusing to use it."
+  fi
+
+  APP_PATH="$(dirname -- "$(command -v node 2>/dev/null || echo /usr/bin/node)"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  ok "Runtime service account: ${APP_USER}:${APP_GROUP} (application will run as this user, never root)."
+}
+
+ensure_app_dir_access() {
+  section "Application directory"
+
+  # Default: run from the repository where the script lives.
+  APP_DIR="$REPO_DIR"
+  ENV_FILE="${KODIKOS_ENV_FILE:-$APP_DIR/.env}"
+
+  # If the runtime user cannot traverse/read the source (common when cloned under /root),
+  # deploy a working copy to the canonical path. The original clone is never deleted.
+  local needs_copy=0
+  if id -u "$APP_USER" >/dev/null 2>&1; then
+    if ! run_as_runtime test -r "$REPO_DIR/package.json" >/dev/null 2>&1; then
+      needs_copy=1
+    fi
+  elif [[ "$REPO_DIR" == /root/* && "$APP_USER" != "root" ]]; then
+    # Dry-run before user creation: /root is normally mode 700, so runtime user won't be able to read it.
+    needs_copy=1
+  fi
+
+  if (( needs_copy == 1 )); then
+    if [[ "$REPO_DIR" == "$CANONICAL_APP_DIR" ]]; then
+      if (( DRY_RUN )); then
+        warn "Runtime user ${APP_USER} cannot read ${REPO_DIR}. A real run would fix ownership/permissions for runtime readability (without making it world-writable)."
+      else
+        die "Runtime user ${APP_USER} cannot read ${REPO_DIR}. Fix ownership/permissions and rerun."
+      fi
+    fi
+
+    log "Runtime user '${APP_USER}' cannot read the source repo at ${REPO_DIR}."
+    log "The original repository will NOT be deleted or modified."
+    log "A deployable working copy will be used at: ${CANONICAL_APP_DIR}"
+
+    if (( DRY_RUN )); then
+      log "[dry-run] Would sync ${REPO_DIR} -> ${CANONICAL_APP_DIR} (excluding node_modules/.next; preserving any existing target .env), preserving the original clone."
+      APP_DIR="$CANONICAL_APP_DIR"
+      ENV_FILE="${KODIKOS_ENV_FILE:-$APP_DIR/.env}"
+    else
+      run_root install -d -m 0755 "$(dirname -- "$CANONICAL_APP_DIR")"
+      run_root install -d -m 0755 "$CANONICAL_APP_DIR"
+      if have rsync; then
+        run_root rsync -a --delete \
+          --exclude '.git/' \
+          --exclude 'node_modules/' \
+          --exclude '.next/' \
+          --exclude '.env' \
+          --exclude '.env.*' \
+          --exclude 'uploads/' \
+          "$REPO_DIR/" "$CANONICAL_APP_DIR/"
+      else
+        warn "rsync not found; using cp -a fallback (slower)."
+        # Preserve existing target .env/uploads; do not touch source.
+        local target_env_backup=""
+        if [[ -f "$CANONICAL_APP_DIR/.env" ]]; then
+          target_env_backup="$(mktemp_file)"
+          run_root cp -p -- "$CANONICAL_APP_DIR/.env" "$target_env_backup"
+        fi
+        run_root cp -a "$REPO_DIR/." "$CANONICAL_APP_DIR/"
+        run_root rm -rf "$CANONICAL_APP_DIR/node_modules" "$CANONICAL_APP_DIR/.next" "$CANONICAL_APP_DIR/.git"
+        if [[ -n "$target_env_backup" && -f "$target_env_backup" ]]; then
+          run_root install -m 0600 -o "$APP_USER" -g "$APP_GROUP" "$target_env_backup" "$CANONICAL_APP_DIR/.env"
+        fi
+      fi
+      # If target has no .env but source does, copy it once (preserve secrets).
+      if [[ ! -e "$CANONICAL_APP_DIR/.env" && -f "$REPO_DIR/.env" && ! -L "$REPO_DIR/.env" ]]; then
+        run_root install -m 0600 -o "$APP_USER" -g "$APP_GROUP" "$REPO_DIR/.env" "$CANONICAL_APP_DIR/.env"
+        log "Copied existing .env to ${CANONICAL_APP_DIR}/.env (mode 600)."
+      fi
+      # Keep source code operator-owned/readable; runtime gets read+traverse.
+      run_root chown -R "$OPERATOR_USER":"$OPERATOR_USER" "$CANONICAL_APP_DIR" 2>/dev/null || true
+      run_root chmod -R u=rwX,go=rX "$CANONICAL_APP_DIR"
+      # Re-apply strict .env permissions if present.
+      if [[ -f "$CANONICAL_APP_DIR/.env" ]]; then
+        run_root chown "$APP_USER":"$APP_GROUP" "$CANONICAL_APP_DIR/.env"
+        run_root chmod 600 "$CANONICAL_APP_DIR/.env"
+      fi
+      APP_DIR="$CANONICAL_APP_DIR"
+      ENV_FILE="${KODIKOS_ENV_FILE:-$APP_DIR/.env}"
+      ok "Synced deployment copy to ${CANONICAL_APP_DIR} (original repo preserved at ${REPO_DIR})."
+    fi
+  else
+    # Ensure operator can manage it; runtime readability is already OK.
+    if (( EUID == 0 )) && [[ "$REPO_DIR" != "$CANONICAL_APP_DIR" ]]; then
+      log "Using repository directory in place: ${REPO_DIR}"
+    fi
+  fi
+
+  # From this point on, REPO_DIR is the active app dir.
+  REPO_DIR="$APP_DIR"
+  # Keep a convenience read-only style var name used elsewhere.
+  log "Active application directory: ${REPO_DIR}"
+  log "Active environment file: ${ENV_FILE}"
 }
 
 check_privileges() {
@@ -546,7 +681,8 @@ port_in_use() {
 preflight() {
   detect_os
   detect_repo
-  resolve_app_user
+  resolve_users
+  ensure_app_dir_access
   check_privileges
 
   section "Installation state"
@@ -723,7 +859,7 @@ ensure_env_value() {
 }
 
 install_apt_packages() {
-  local packages=(git curl ca-certificates openssl gnupg postgresql postgresql-client poppler-utils iproute2)
+  local packages=(git curl ca-certificates openssl gnupg postgresql postgresql-client poppler-utils iproute2 rsync)
   local missing=() p
   for p in "${packages[@]}"; do
     if ! dpkg -s "$p" >/dev/null 2>&1; then
@@ -765,8 +901,12 @@ resolve_node_paths() {
 install_prerequisites() {
   section "System prerequisites"
   if (( DRY_RUN )); then
-    log "[dry-run] Would install missing apt packages: git curl ca-certificates openssl gnupg postgresql postgresql-client poppler-utils iproute2"
+    log "[dry-run] Would install missing apt packages: git curl ca-certificates openssl gnupg postgresql postgresql-client poppler-utils iproute2 rsync"
     log "[dry-run] Would use existing Node.js if it satisfies Next.js 16.5 and Prisma 7.10.1, otherwise install Node.js 22 LTS from NodeSource."
+    # Best-effort resolution for display only.
+    NODE_BIN="$(command -v node 2>/dev/null || echo /usr/bin/node)"
+    NPM_BIN="$(command -v npm 2>/dev/null || echo /usr/bin/npm)"
+    NEXT_CLI="$REPO_DIR/node_modules/next/dist/bin/next"
     return 0
   fi
 
@@ -886,7 +1026,7 @@ grant_db_privileges() {
 
 test_db_auth() {
   local password="$1" output
-  output="$(run_as_app env PGPASSWORD="$password" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -tAc 'SELECT 1' 2>&1)" && return 0
+  output="$(env PGPASSWORD="$password" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -tAc 'SELECT 1' 2>&1)" && return 0
   DB_AUTH_ERR="$output"
   return 1
 }
@@ -1119,6 +1259,22 @@ apply_migrations() {
   ok "Database schema is up to date."
 }
 
+ensure_runtime_read_access() {
+  # Runtime user must be able to read the built app and .env, but must not own source.
+  (( DRY_RUN )) && return 0
+  run_root chmod -R u=rwX,go=rX "$REPO_DIR"
+  if [[ -f "$ENV_FILE" ]]; then
+    run_root chown "$APP_USER":"$APP_GROUP" "$ENV_FILE"
+    run_root chmod 600 "$ENV_FILE"
+  fi
+  if [[ -d "$UPLOAD_DIR" ]]; then
+    run_root chown -R "$APP_USER":"$APP_GROUP" "$UPLOAD_DIR"
+    run_root chmod 750 "$UPLOAD_DIR"
+    [[ -d "$UPLOAD_DIR/tmp" ]] && run_root chmod 750 "$UPLOAD_DIR/tmp" || true
+    [[ -d "$UPLOAD_DIR/files" ]] && run_root chmod 750 "$UPLOAD_DIR/files" || true
+  fi
+}
+
 install_app_dependencies() {
   section "Application dependencies"
   if (( DRY_RUN )); then
@@ -1133,6 +1289,7 @@ install_app_dependencies() {
   [[ -f "$REPO_DIR/node_modules/next/dist/bin/next" ]] || die "Next.js CLI is missing after npm ci."
   [[ -f "$REPO_DIR/node_modules/prisma/build/index.js" ]] || die "Prisma CLI is missing after npm ci."
   NEXT_CLI="$REPO_DIR/node_modules/next/dist/bin/next"
+  ensure_runtime_read_access
   ok "Dependencies installed from package-lock.json."
 }
 
@@ -1185,6 +1342,7 @@ build_app() {
     rm -rf -- "$NEXT_BACKUP_PATH"
   fi
   [[ -f "$REPO_DIR/.next/BUILD_ID" ]] || die "Build completed but .next/BUILD_ID is missing; refusing to start the service."
+  ensure_runtime_read_access
   ok "Production build completed."
 }
 
@@ -1236,12 +1394,12 @@ install_systemd_unit() {
   unit_tmp="$(mktemp_file)"
 
   if (( DRY_RUN )); then
-    if [[ -n "$NODE_BIN" && -f "$REPO_DIR/node_modules/next/dist/bin/next" ]]; then
+    if [[ -n "$NODE_BIN" ]]; then
       NEXT_CLI="$REPO_DIR/node_modules/next/dist/bin/next"
-      log "[dry-run] Planned ${SERVICE_FILE}:"
+      log "[dry-run] Planned ${SERVICE_FILE} (User=${APP_USER}, Group=${APP_GROUP}):"
       systemd_unit_content | sed 's/^/[dry-run]   /'
     else
-      log "[dry-run] Would write ${SERVICE_FILE} to run Next.js via the resolved Node.js executable, bound to ${APP_HOST}:${APP_PORT}."
+      log "[dry-run] Would write ${SERVICE_FILE} to run Next.js as ${APP_USER}:${APP_GROUP}, bound to ${APP_HOST}:${APP_PORT}."
     fi
     log "[dry-run] Would back up an existing Kodikos unit, run systemctl daemon-reload, enable, and restart ${SERVICE_NAME}."
     return 0
